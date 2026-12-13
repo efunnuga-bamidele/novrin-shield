@@ -25,7 +25,7 @@ Requires:       findutils
 Requires:       firewalld
 Requires:       gawk
 Requires:       grep
-Requires:       libnotify
+Requires:       /usr/bin/notify-send
 Requires:       libselinux-utils
 Requires:       NetworkManager
 Requires:       plasma-workspace

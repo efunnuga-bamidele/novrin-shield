@@ -1,0 +1,69 @@
+# Novrin Shield
+
+Security for Novrin in one place: a security score, virus scans, the firewall, encrypted DNS and
+USB protection. It lives in the system tray as a Plasma widget and opens as a window from the
+Start menu.
+
+- **Security score**: 0 to 100 from the firewall, encrypted DNS, kernel hardening, USB protection,
+  SELinux, Secure Boot and automatic updates; the tray icon takes its colour.
+- **Virus scans**: ClamAV, run as you and never as root, at the lowest CPU and disk priority. Quick
+  or full scans, a weekly quick scan, and optional real-time protection for new files in
+  Downloads. Threats move to a quarantine you can restore from or delete.
+- **Firewall**: firewalld zones `novrin-home` and `novrin-public` (strict); open Wi-Fi networks
+  join `novrin-public` automatically unless you turn that off.
+- **Encrypted DNS**: Quad9 over TLS, strict, opportunistic (the default, so sign-in pages on
+  hotel or café Wi-Fi keep working) or off.
+- **USB protection**: USBGuard allows the devices plugged in now and every keyboard and mouse; a
+  newly plugged-in device is blocked, and a notification offers Allow or Keep blocked.
+
+Changes run as root through polkit: an administrator strengthening protection is not asked for a
+password, and weakening it asks for the administrator's password.
+
+## Installing
+
+Included in Novrin; updates arrive with system updates.
+
+## Layout
+
+| Path | Installed as |
+| --- | --- |
+| `linux/bin/novrin-shield` | `/usr/bin/novrin-shield`, the antivirus command the widget runs |
+| `linux/libexec/novrin-shield-net` | `/usr/libexec/novrin-shield-net` (and `/usr/bin/novrin-shield-net`), firewall, DNS, USB and score |
+| `linux/libexec/novrin-usb-notify` | `/usr/libexec/novrin/novrin-usb-notify`, the blocked-USB notification |
+| `linux/networkmanager/60-novrin-open-wifi` | `/usr/lib/NetworkManager/dispatcher.d/`, open Wi-Fi to `novrin-public` |
+| `linux/polkit/` | `/usr/share/polkit-1/actions/` and `rules.d/` |
+| `linux/firewalld/` | `/usr/lib/firewalld/zones/`, the `novrin-home` and `novrin-public` zones |
+| `linux/systemd/novrin-shield-*`, `novrin-usb-notify.service` | `/usr/lib/systemd/user/`, the weekly scan, real-time protection and USB notification |
+| `linux/systemd/novrin-clamav.tmpfiles.conf` | `/usr/lib/tmpfiles.d/novrin-clamav.conf` |
+| `linux/systemd/novrin-clamav-freshclam-once.timer.conf` | `/usr/lib/systemd/system/clamav-freshclam-once.timer.d/novrin.conf` |
+| `linux/plasmoid/org.novrin.shield/` | `/usr/share/plasma/plasmoids/org.novrin.shield/`, the tray widget |
+| `linux/applications/org.novrin.shield.desktop` | `/usr/share/applications/`, the Start menu entry |
+
+Run `novrin-shield` or `novrin-shield-net` with no arguments for their commands.
+
+## Tests
+
+```
+bash tests/test-novrin-shield-av.sh
+bash tests/test-novrin-shield-net.sh
+bash tests/test-shield-plasmoid.sh
+bash tests/test-usb-notify.sh
+shellcheck linux/bin/* linux/libexec/* linux/networkmanager/* tests/*.sh
+```
+
+The tests use stand-ins for `clamscan`, `firewall-cmd`, `nmcli`, `resolvectl`, `usbguard`,
+`pkexec` and the rest in a temporary folder, so they change nothing on the machine. Each prints
+`ok` or `FAIL` per case and ends with `N passed, M failed`. They need `bash`, `python3` and
+`node`; `qmllint` is used when present.
+
+How the Novrin OS image installs, places and configures the app (installing ClamAV and USBGuard,
+the default firewall zone, the default DNS and hardening settings) is checked in the OS repository
+([docs/os-side-checks.md](docs/os-side-checks.md)).
+
+## Design
+
+[docs/design.md](docs/design.md)
+
+## Licence
+
+MIT, see [LICENSE](LICENSE).

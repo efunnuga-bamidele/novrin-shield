@@ -22,6 +22,30 @@ android {
         versionName = providers.gradleProperty("novrin.versionName").getOrElse(repoVersion)
     }
 
+    // Release signing reads only environment variables (README, "Android release signing"), as in
+    // novrin-kids. CI decodes the ANDROID_KEYSTORE_BASE64 secret to a file and points
+    // ANDROID_KEYSTORE_PATH at it. Without ANDROID_KEYSTORE_PATH, assembleRelease still builds,
+    // unsigned (app-release-unsigned.apk), which the release workflow rejects.
+    val releaseKeystore = providers.environmentVariable("ANDROID_KEYSTORE_PATH").orNull
+    signingConfigs {
+        create("release") {
+            if (releaseKeystore != null) {
+                storeFile = file(releaseKeystore)
+                storePassword = providers.environmentVariable("ANDROID_KEYSTORE_PASSWORD").orNull
+                keyAlias = providers.environmentVariable("ANDROID_KEY_ALIAS").orNull
+                keyPassword = providers.environmentVariable("ANDROID_KEY_PASSWORD").orNull
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            if (releaseKeystore != null) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+        }
+    }
+
     buildFeatures {
         compose = true
     }

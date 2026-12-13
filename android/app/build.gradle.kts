@@ -38,6 +38,10 @@ android {
             val checkupSources = layout.projectDirectory.dir("src/main/kotlin/org/novrin/shield/checkup")
             test.systemProperty("novrin.checkupSources", checkupSources.asFile.absolutePath)
             test.inputs.dir(checkupSources).withPropertyName("checkupSources").withPathSensitivity(PathSensitivity.RELATIVE)
+            // The app's text, for the test that keeps banned words out of it.
+            val stringsXml = layout.projectDirectory.file("src/main/res/values/strings.xml")
+            test.systemProperty("novrin.stringsXml", stringsXml.asFile.absolutePath)
+            test.inputs.file(stringsXml).withPropertyName("stringsXml").withPathSensitivity(PathSensitivity.RELATIVE)
             test.testLogging {
                 events("skipped", "failed")
                 exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL

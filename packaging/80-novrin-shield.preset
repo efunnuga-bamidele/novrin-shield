@@ -1,0 +1,2 @@
+enable novrin-usb-notify.service
+enable novrin-shield-scan.timer

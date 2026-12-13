@@ -48,7 +48,7 @@ bash tests/test-novrin-shield-av.sh
 bash tests/test-novrin-shield-net.sh
 bash tests/test-shield-plasmoid.sh
 bash tests/test-usb-notify.sh
-shellcheck linux/bin/* linux/libexec/* linux/networkmanager/* tests/*.sh
+shellcheck linux/bin/* linux/libexec/* linux/networkmanager/* tests/*.sh scripts/*.sh
 ```
 
 The tests use stand-ins for `clamscan`, `firewall-cmd`, `nmcli`, `resolvectl`, `usbguard`,
@@ -59,6 +59,12 @@ The tests use stand-ins for `clamscan`, `firewall-cmd`, `nmcli`, `resolvectl`, `
 How the Novrin OS image installs, places and configures the app (installing ClamAV and USBGuard,
 the default firewall zone, the default DNS and hardening settings) is checked in the OS repository
 ([docs/os-side-checks.md](docs/os-side-checks.md)).
+
+## Building the RPM
+
+`scripts/build-rpm.sh` builds `dist/novrin-shield-VERSION-1.noarch.rpm` from the committed tree (needs `rpmbuild`, `systemd-rpm-macros` and `git`).
+CI builds it in Fedora 45 and checks it with `scripts/check-rpm.sh` against `packaging/files-expected.txt`; a `vX.Y.Z` tag matching `VERSION` makes a release.
+The weekly scan timer and the USB notifier are enabled for every user by a user preset; ClamAV's and USBGuard's own units and the default firewall zone are left to the OS.
 
 ## Design
 

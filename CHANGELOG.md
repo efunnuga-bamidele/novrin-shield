@@ -8,3 +8,5 @@
   widget and desktop entry are the files the OS shipped.
 - The tray widget's metadata now gives its licence as MIT, like the rest of the repository
   (it said GPL-2.0-or-later).
+- Packaged as a noarch RPM (`novrin-shield-1.0.0-1.noarch.rpm`), built and checked in CI; the
+  weekly scan timer and the USB notifier are enabled for every user by a systemd user preset.

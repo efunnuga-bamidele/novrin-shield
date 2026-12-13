@@ -36,8 +36,18 @@ fun openSettings(context: Context, target: SettingsTarget) =
 fun openAppDetails(context: Context, packageName: String) =
     startOrSettings(context, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
 
-// A maker may drop a page: then the general Settings page opens instead.
-private fun startOrSettings(context: Context, intent: Intent) {
-    val target = if (intent.resolveActivity(context.packageManager) != null) intent else Intent(Settings.ACTION_SETTINGS)
+/** This app's notification settings; the app-details page, then general Settings, where a maker has none. */
+fun openAppNotificationSettings(context: Context) {
+    val packageName = context.packageName
+    startOrSettings(
+        context,
+        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName),
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)),
+    )
+}
+
+// A maker may drop a page: then the next one opens, and at last the general Settings page.
+private fun startOrSettings(context: Context, vararg intents: Intent) {
+    val target = intents.firstOrNull { it.resolveActivity(context.packageManager) != null } ?: Intent(Settings.ACTION_SETTINGS)
     context.startActivity(target)
 }

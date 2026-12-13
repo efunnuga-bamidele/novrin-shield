@@ -14,7 +14,9 @@
   network connections.
 - An optional notice when the phone joins an open Wi-Fi network, with a tap to Novrin VPN. It
   needs Android 12 or later and works only where Android reports the network's security type
-  without location access; the app never asks for location.
+  without location access; the app never asks for location. If notifications are refused, the
+  notice's setting has a button to the app's notification settings, and the warning clears when
+  they are on.
 - The signed APK, `novrin-shield-1.1.0.apk`, is attached to the release next to the RPM.
 - Linux: no change; the version follows the Android app.
 

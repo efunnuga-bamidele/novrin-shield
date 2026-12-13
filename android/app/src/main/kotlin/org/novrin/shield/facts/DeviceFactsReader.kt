@@ -116,11 +116,9 @@ class DeviceFactsReader(private val context: Context) {
 
     private inline fun <T> orNull(read: () -> T?): T? = try {
         read()
-    } catch (e: SecurityException) {
-        null
-    } catch (e: IllegalArgumentException) {
-        null
-    } catch (e: IllegalStateException) {
+    } catch (e: RuntimeException) {
+        // SecurityException, IllegalArgumentException, IllegalStateException, and the system dying
+        // under us (DeadSystemException, "Package manager has died"): only this fact is unknown.
         null
     }
 

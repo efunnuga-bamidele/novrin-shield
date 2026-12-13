@@ -133,6 +133,7 @@
     <!-- Private DNS -->
     <string name="dns_title">Private DNS</string>
     <string name="dns_line_host">On: %1$s</string>
+    <string name="dns_line_host_unset">Provider hostname not set</string>
     <string name="dns_line_off">Off</string>
     <string name="dns_line_automatic">Automatic: encrypted only where the network supports it</string>
     <string name="dns_why">Every website and app you open starts with a DNS lookup. Without Private DNS, lookups can travel unencrypted, so the Wi-Fi network or the provider can see and change them. With a provider hostname they are encrypted to a provider you chose.</string>
@@ -154,6 +155,7 @@
     <string name="wifi_why">On an open Wi-Fi network, anyone nearby can see traffic that is not encrypted, and the network itself can redirect it. The notice offers Novrin VPN, which encrypts your traffic before it leaves the phone.</string>
     <string name="wifi_limits">Works on Android 12 and later, where Android tells apps a network\'s security type without location access. Novrin Shield never asks for your location, so where Android hides the type, no notice is shown.</string>
     <string name="wifi_old_android">Needs Android 12 or later.</string>
+    <string name="wifi_open_notification_settings">Open notification settings</string>
     <string name="wifi_denied">Notifications are off for Novrin Shield, so the notice cannot be shown. Allow notifications to turn it on.</string>
     <string name="wifi_learn_more">What this does</string>
     <string name="wifi_channel_name">Open Wi-Fi</string>

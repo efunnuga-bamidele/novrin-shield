@@ -148,6 +148,7 @@ fun checkLine(r: CheckResult): String {
             val d = r.details as? Detail.PrivateDnsState
             when {
                 d?.mode == PrivateDnsMode.HOSTNAME && !d.host.isNullOrBlank() -> stringResource(R.string.dns_line_host, d.host)
+                d?.mode == PrivateDnsMode.HOSTNAME -> stringResource(R.string.dns_line_host_unset)
                 d?.mode == PrivateDnsMode.AUTOMATIC -> stringResource(R.string.dns_line_automatic)
                 else -> stringResource(R.string.dns_line_off)
             }
@@ -164,5 +165,6 @@ private fun appsLine(r: CheckResult, @StringRes none: Int, @PluralsRes some: Int
 fun dnsModeText(d: Detail.PrivateDnsState): String = when (d.mode) {
     PrivateDnsMode.OFF -> stringResource(R.string.dns_mode_off)
     PrivateDnsMode.AUTOMATIC -> stringResource(R.string.dns_mode_automatic)
-    PrivateDnsMode.HOSTNAME -> stringResource(R.string.dns_mode_host, d.host.orEmpty())
+    PrivateDnsMode.HOSTNAME ->
+        if (d.host.isNullOrBlank()) stringResource(R.string.dns_line_host_unset) else stringResource(R.string.dns_mode_host, d.host)
 }

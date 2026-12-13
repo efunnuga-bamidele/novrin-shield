@@ -12,6 +12,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import org.novrin.shield.intents.openAppNotificationSettings
 import org.novrin.shield.wifi.OpenWifiNotice
 
 /** The open Wi-Fi notice switch: off until the user turns it on, which asks for notifications on Android 13+. */
@@ -19,11 +22,15 @@ class WifiNoticeState(private val context: Context) {
     /** Set by [rememberWifiNoticeState]: launches Android's notification permission request. */
     var askNotifications: () -> Unit = {}
 
-    var on by mutableStateOf(OpenWifiNotice.isOn(context))
-        private set
+    private var model by mutableStateOf(
+        WifiNoticeModel(on = false, notificationsOff = false).let {
+            val on = OpenWifiNotice.isOn(context)
+            it.applied(on, OpenWifiNotice.notificationsAllowed(context))
+        },
+    )
+    val on: Boolean get() = model.on
     /** Android will not show the notice: notifications were refused, or turned off while it is on. */
-    var notificationsOff by mutableStateOf(on && !OpenWifiNotice.notificationsAllowed(context))
-        private set
+    val notificationsOff: Boolean get() = model.notificationsOff
     val supported: Boolean get() = OpenWifiNotice.supported
 
     fun toggle(want: Boolean) {
@@ -34,13 +41,20 @@ class WifiNoticeState(private val context: Context) {
     }
 
     fun onNotificationAnswer(granted: Boolean) {
-        if (granted) apply(true) else notificationsOff = true
+        if (granted) OpenWifiNotice.setOn(context, true)
+        model = model.answered(granted, OpenWifiNotice.notificationsAllowed(context))
     }
+
+    /** Reads Android's notification state again: the user may have changed it in Settings. */
+    fun refresh() {
+        model = model.resumed(OpenWifiNotice.notificationsAllowed(context))
+    }
+
+    fun openNotificationSettings() = openAppNotificationSettings(context)
 
     private fun apply(value: Boolean) {
         OpenWifiNotice.setOn(context, value)
-        on = value
-        notificationsOff = value && !OpenWifiNotice.notificationsAllowed(context)
+        model = model.applied(value, OpenWifiNotice.notificationsAllowed(context))
     }
 }
 
@@ -48,6 +62,7 @@ class WifiNoticeState(private val context: Context) {
 fun rememberWifiNoticeState(): WifiNoticeState {
     val context = LocalContext.current
     val state = remember { WifiNoticeState(context.applicationContext) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { state.refresh() }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission(), state::onNotificationAnswer)
     state.askNotifications = {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) launcher.launch(Manifest.permission.POST_NOTIFICATIONS)

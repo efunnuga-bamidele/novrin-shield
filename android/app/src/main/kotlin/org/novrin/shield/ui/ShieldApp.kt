@@ -182,7 +182,12 @@ private fun WifiNoticeSwitch(wifi: WifiNoticeState, selected: Boolean, onOpen: (
         supportingContent = {
             Column {
                 Text(stringResource(if (wifi.supported) R.string.wifi_summary else R.string.wifi_old_android))
-                if (wifi.notificationsOff) Text(stringResource(R.string.wifi_denied), color = statusColor(Status.ATTENTION))
+                if (wifi.notificationsOff) {
+                    Text(stringResource(R.string.wifi_denied), color = statusColor(Status.ATTENTION))
+                    TextButton(onClick = wifi::openNotificationSettings, contentPadding = PaddingValues(0.dp)) {
+                        Text(stringResource(R.string.wifi_open_notification_settings))
+                    }
+                }
                 if (onOpen != null) {
                     TextButton(onClick = onOpen, contentPadding = PaddingValues(0.dp)) { Text(stringResource(R.string.wifi_learn_more)) }
                 }

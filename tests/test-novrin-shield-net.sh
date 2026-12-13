@@ -93,8 +93,8 @@ run firewall mode public; rc=$?
 result "mode public switches the default zone and the Wi-Fi and wired connections' zones" $?
 ! grep -qE 'connection modify u-(wd|lo|vpn) ' "${LOG}"
 result "mode public leaves bridges (Waydroid), loopback and VPN connections alone" $?
-[[ "$(run firewall status | grep '^mode=')" == mode=public ]]
-result "status reports public after the switch" $?
+if [[ "$(run firewall status | grep '^mode=')" == mode=public ]]; then rc=0; else rc=1; fi
+result "status reports public after the switch" "${rc}"
 : > "${LOG}"
 run firewall mode home && grep -qx 'firewall-cmd --set-default-zone=novrin-home' "${LOG}" \
     && grep -qx 'nmcli connection modify u-wifi connection.zone novrin-home' "${LOG}"
@@ -133,8 +133,8 @@ mkdir -p "${R}/usr/lib/systemd/resolved.conf.d"
 # The image default, as the Novrin OS installs it (novrin-dns.resolved.conf in the OS repository).
 printf '%s\n' '[Resolve]' 'DNS=9.9.9.9#dns.quad9.net 149.112.112.112#dns.quad9.net 2620:fe::fe#dns.quad9.net 2620:fe::9#dns.quad9.net' \
     'Domains=~.' 'DNSOverTLS=opportunistic' 'DNSSEC=allow-downgrade' > "${R}/usr/lib/systemd/resolved.conf.d/60-novrin-dns.conf"
-[[ "$(run dns status | grep '^mode=')" == mode=opportunistic ]]
-result "dns status reads the image default as opportunistic" $?
+if [[ "$(run dns status | grep '^mode=')" == mode=opportunistic ]]; then rc=0; else rc=1; fi
+result "dns status reads the image default as opportunistic" "${rc}"
 : > "${LOG}"
 run dns strict; rc=$?
 DROPIN="${R}/etc/systemd/resolved.conf.d/60-novrin-dns.conf"
@@ -143,14 +143,14 @@ DROPIN="${R}/etc/systemd/resolved.conf.d/60-novrin-dns.conf"
     && grep -qx 'DNSOverTLS=yes' "${DROPIN}" && grep -qx 'DNSSEC=allow-downgrade' "${DROPIN}" \
     && [[ "$(grep -c '^DNSOverTLS=' "${DROPIN}")" -eq 1 ]] && grep -qx 'systemctl restart systemd-resolved.service' "${LOG}"
 result "dns strict writes Quad9 over TLS (always) and restarts resolved" $?
-[[ "$(run dns status | grep '^mode=')" == mode=strict ]]; result "dns status reads strict from /etc" $?
+if [[ "$(run dns status | grep '^mode=')" == mode=strict ]]; then rc=0; else rc=1; fi; result "dns status reads strict from /etc" "${rc}"
 run dns opportunistic
 grep -qx 'DNSOverTLS=opportunistic' "${DROPIN}" && grep -qx 'Domains=~.' "${DROPIN}"
 result "dns opportunistic routes every lookup without its own domain (~.) to Quad9" $?
 run dns off
 grep -qx 'DNSOverTLS=no' "${DROPIN}" && ! grep -q '^DNS=' "${DROPIN}"
 result "dns off leaves the network's own DNS, unencrypted" $?
-[[ -z "$(find "${R}/etc/systemd/resolved.conf.d" -name '.*')" ]]; result "no temporary files are left behind" $?
+if [[ -z "$(find "${R}/etc/systemd/resolved.conf.d" -name '.*')" ]]; then rc=0; else rc=1; fi; result "no temporary files are left behind" "${rc}"
 
 # --- USB --------------------------------------------------------------------------------------
 HUB='allow id 1d6b:0002 serial "0000:00:14.0" name "xHCI Host Controller" hash "h1" with-interface 09:00:00 with-connect-type ""'

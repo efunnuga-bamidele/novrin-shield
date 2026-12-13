@@ -70,7 +70,7 @@ for key in engine engine_version signatures signatures_updated signatures_age_da
     last_scan_result quarantine_count realtime scheduled_scan; do
     grep -q "^${key}=" <<< "${out}" || missing+=" ${key}"
 done
-[[ -z "${missing}" ]]; result "av-status prints every key (missing:${missing:- none})" $?
+if [[ -z "${missing}" ]]; then rc=0; else rc=1; fi; result "av-status prints every key (missing:${missing:- none})" "${rc}"
 grep -qx 'engine=installed' <<< "${out}" && grep -qx 'engine_version=ClamAV 1.4.1' <<< "${out}"
 result "av-status reports the engine and its version" $?
 grep -qx 'signatures_updated=2026-12-09T08:00:00Z' <<< "${out}" && grep -qE '^signatures_age_days=[0-9]+$' <<< "${out}"
@@ -84,28 +84,28 @@ result "av-status reads real-time and weekly scan from their user units" $?
 echo "my notes" > "${HOME}/Documents/notes.txt"
 : > "${LOG}"
 shield scan "${HOME}/Documents/notes.txt" >/dev/null; rc=$?
-[[ "${rc}" -eq 0 && -f "${HOME}/Documents/notes.txt" ]]; result "a clean file: exit 0 and left in place" $?
+if [[ "${rc}" -eq 0 && -f "${HOME}/Documents/notes.txt" ]]; then rc=0; else rc=1; fi; result "a clean file: exit 0 and left in place" "${rc}"
 grep -qx 'result=clean' "${STATE}/last-scan"; result "a clean scan writes result=clean to the summary" $?
 ! grep -q '^notify-send' "${LOG}"; result "a clean scan sends no notification" $?
 grep -q "^nice -n 19 ionice -c3 clamscan .*${HOME}/Documents/notes.txt" "${LOG}"
 result "the scan runs as nice -n 19 ionice -c3 clamscan" $?
-[[ -s "${STATE}/last-scan.log" ]]; result "the scan writes a log" $?
+if [[ -s "${STATE}/last-scan.log" ]]; then rc=0; else rc=1; fi; result "the scan writes a log" "${rc}"
 
 # --- a threat moves to quarantine -----------------------------------------------------------
 printf '%s' "${EICAR}" > "${HOME}/Downloads/eicar.com"
 chmod 0640 "${HOME}/Downloads/eicar.com"
 : > "${LOG}"
 shield scan "${HOME}/Downloads" >/dev/null; rc=$?
-[[ "${rc}" -eq 1 ]]; result "a threat found: exit 1" $?
-[[ ! -e "${HOME}/Downloads/eicar.com" ]]; result "the infected file is gone from Downloads" $?
+if [[ "${rc}" -eq 1 ]]; then rc=0; else rc=1; fi; result "a threat found: exit 1" "${rc}"
+if [[ ! -e "${HOME}/Downloads/eicar.com" ]]; then rc=0; else rc=1; fi; result "the infected file is gone from Downloads" "${rc}"
 metas=("${Q}"/*.meta)
-[[ ${#metas[@]} -eq 1 && -f "${metas[0]}" ]]; result "one quarantine entry with metadata" $?
+if [[ ${#metas[@]} -eq 1 && -f "${metas[0]}" ]]; then rc=0; else rc=1; fi; result "one quarantine entry with metadata" "${rc}"
 ID1="$(basename "${metas[0]}" .meta)"
 grep -qx "path=${HOME}/Downloads/eicar.com" "${metas[0]}" && grep -qx 'threat=Eicar-Test-Signature' "${metas[0]}" \
     && grep -qE '^date=[0-9]{4}-[0-9]{2}-[0-9]{2}T' "${metas[0]}"
 result "metadata has the original path, threat name and date" $?
-[[ "$(stat -c %a "${Q}/${ID1}.quarantined")" == 0 && "$(stat -c %a "${Q}")" == 700 ]]
-result "the quarantined file is renamed, mode 000, in a 0700 folder" $?
+if [[ "$(stat -c %a "${Q}/${ID1}.quarantined")" == 0 && "$(stat -c %a "${Q}")" == 700 ]]; then rc=0; else rc=1; fi
+result "the quarantined file is renamed, mode 000, in a 0700 folder" "${rc}"
 grep -q '^notify-send --app-name=Novrin Shield ' "${LOG}"; result "a threat found sends a Novrin Shield notification" $?
 grep -qx 'result=infected' "${STATE}/last-scan" && grep -qx 'quarantined=1' "${STATE}/last-scan"
 result "the summary records the threat and the quarantine" $?
@@ -117,41 +117,41 @@ result "quarantine list shows id, threat and original path" $?
 
 # --- restore --------------------------------------------------------------------------------
 shield quarantine restore "${ID1}" >/dev/null; rc=$?
-[[ "${rc}" -eq 0 && "$(cat "${HOME}/Downloads/eicar.com")" == "${EICAR}" ]]
-result "restore puts the file back with its content" $?
-[[ "$(stat -c %a "${HOME}/Downloads/eicar.com")" == 640 && ! -e "${Q}/${ID1}.meta" ]]
-result "restore brings back the file's mode and empties the entry" $?
+if [[ "${rc}" -eq 0 && "$(cat "${HOME}/Downloads/eicar.com")" == "${EICAR}" ]]; then rc=0; else rc=1; fi
+result "restore puts the file back with its content" "${rc}"
+if [[ "$(stat -c %a "${HOME}/Downloads/eicar.com")" == 640 && ! -e "${Q}/${ID1}.meta" ]]; then rc=0; else rc=1; fi
+result "restore brings back the file's mode and empties the entry" "${rc}"
 
 # --- delete ---------------------------------------------------------------------------------
 printf '%s' "${EICAR}" > "${HOME}/Desktop/second.com"
 shield scan "${HOME}/Downloads" >/dev/null
 shield scan "${HOME}/Desktop" >/dev/null
 mapfile -t ids < <(shield quarantine list | cut -f1)
-[[ ${#ids[@]} -eq 2 ]]; result "two entries in quarantine" $?
+if [[ ${#ids[@]} -eq 2 ]]; then rc=0; else rc=1; fi; result "two entries in quarantine" "${rc}"
 shield quarantine delete >/dev/null 2>&1; rc=$?
-[[ "${rc}" -ne 0 && "$(shield quarantine list | wc -l)" -eq 2 ]]; result "delete without an id refuses and removes nothing" $?
+if [[ "${rc}" -ne 0 && "$(shield quarantine list | wc -l)" -eq 2 ]]; then rc=0; else rc=1; fi; result "delete without an id refuses and removes nothing" "${rc}"
 shield quarantine delete '../quarantine' >/dev/null 2>&1; rc=$?
-[[ "${rc}" -ne 0 && -d "${Q}" && "$(shield quarantine list | wc -l)" -eq 2 ]]
-result "delete refuses an id that is not an entry" $?
+if [[ "${rc}" -ne 0 && -d "${Q}" && "$(shield quarantine list | wc -l)" -eq 2 ]]; then rc=0; else rc=1; fi
+result "delete refuses an id that is not an entry" "${rc}"
 shield quarantine delete "${ids[0]}" >/dev/null; rc=$?
-[[ "${rc}" -eq 0 && ! -e "${Q}/${ids[0]}.quarantined" && ! -e "${Q}/${ids[0]}.meta" ]]
-result "delete ID removes that entry" $?
-[[ -f "${Q}/${ids[1]}.quarantined" && -f "${Q}/${ids[1]}.meta" ]]; result "delete ID leaves the other entry" $?
+if [[ "${rc}" -eq 0 && ! -e "${Q}/${ids[0]}.quarantined" && ! -e "${Q}/${ids[0]}.meta" ]]; then rc=0; else rc=1; fi
+result "delete ID removes that entry" "${rc}"
+if [[ -f "${Q}/${ids[1]}.quarantined" && -f "${Q}/${ids[1]}.meta" ]]; then rc=0; else rc=1; fi; result "delete ID leaves the other entry" "${rc}"
 printf 'mine' > "${WORK}/occupied"
 path="$(sed -n 's/^path=//p' "${Q}/${ids[1]}.meta")"
 cp "${WORK}/occupied" "${path}"
 shield quarantine restore "${ids[1]}" >/dev/null 2>&1; rc=$?
-[[ "${rc}" -ne 0 && "$(cat "${path}")" == mine && -f "${Q}/${ids[1]}.meta" ]]
-result "restore will not overwrite a file now at the original path" $?
+if [[ "${rc}" -ne 0 && "$(cat "${path}")" == mine && -f "${Q}/${ids[1]}.meta" ]]; then rc=0; else rc=1; fi
+result "restore will not overwrite a file now at the original path" "${rc}"
 rm -f "${path}"
 
 # --- quick and full scans -------------------------------------------------------------------
 : > "${LOG}"
 shield scan quick >/dev/null
 line="$(grep '^nice .*clamscan' "${LOG}")"
-[[ "${line}" == *" ${HOME}/Downloads"* && "${line}" == *" ${HOME}/Desktop"* && "${line}" == *" ${HOME}/Documents"* \
-    && "${line}" == *" /tmp"* ]]
-result "quick scans Downloads, Desktop, Documents and /tmp" $?
+if [[ "${line}" == *" ${HOME}/Downloads"* && "${line}" == *" ${HOME}/Desktop"* && "${line}" == *" ${HOME}/Documents"* \
+    && "${line}" == *" /tmp"* ]]; then rc=0; else rc=1; fi
+result "quick scans Downloads, Desktop, Documents and /tmp" "${rc}"
 grep -qx 'kind=quick' "${STATE}/last-scan"; result "the summary names the quick scan" $?
 : > "${LOG}"
 shield scan full >/dev/null
@@ -182,11 +182,11 @@ printf '%s' "${EICAR}" > "${HOME}/Downloads/still.part"
 before="$(shield quarantine list | wc -l)"
 : > "${LOG}"
 shield scan-new >/dev/null
-[[ ! -e "${HOME}/Downloads/new.exe" && "$(shield quarantine list | wc -l)" -eq $((before + 1)) ]]
-result "scan-new quarantines a new infected download" $?
+if [[ ! -e "${HOME}/Downloads/new.exe" && "$(shield quarantine list | wc -l)" -eq $((before + 1)) ]]; then rc=0; else rc=1; fi
+result "scan-new quarantines a new infected download" "${rc}"
 grep -q '^notify-send --app-name=Novrin Shield ' "${LOG}"; result "scan-new notifies about it" $?
 line="$(grep '^nice .*clamscan' "${LOG}")"
-[[ "${line}" != *old.txt* && "${line}" != *still.part* ]]; result "scan-new skips old files and partial downloads" $?
+if [[ "${line}" != *old.txt* && "${line}" != *still.part* ]]; then rc=0; else rc=1; fi; result "scan-new skips old files and partial downloads" "${rc}"
 grep -q '^nice -n 19 ionice -c3 clamscan ' "${LOG}"; result "scan-new scans at low priority" $?
 : > "${LOG}"
 shield scan-new >/dev/null
@@ -218,8 +218,8 @@ before="$(shield quarantine list | wc -l)"
 shield scan "${DROP}" "${HOME}/Documents" >/dev/null
 grep -qx "${HOME}/Documents/thesis.pdf: Eicar-Test-Signature FOUND" "${STATE}/last-scan.log"
 result "the stand-in scanner prints the crafted two-line verdict" $?
-[[ "$(cat "${HOME}/Documents/thesis.pdf")" == "my thesis" && "$(shield quarantine list | wc -l)" -eq "${before}" ]]
-result "a crafted name's second line does not quarantine the file it names" $?
+if [[ "$(cat "${HOME}/Documents/thesis.pdf")" == "my thesis" && "$(shield quarantine list | wc -l)" -eq "${before}" ]]; then rc=0; else rc=1; fi
+result "a crafted name's second line does not quarantine the file it names" "${rc}"
 [[ -f "${DROP}/x"$'\n'"${HOME}/Documents/thesis.pdf" ]] && grep -q '^suspicious file name' "${STATE}/last-scan.log" \
     && grep -qx 'suspicious_names=1' "${STATE}/last-scan"
 result "a name with a line break is reported as suspicious and not quarantined" $?

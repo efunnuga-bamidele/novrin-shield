@@ -10,7 +10,7 @@
         "Description": "Novrin Shield: your security score, virus scans, firewall, encrypted DNS and USB protection",
         "Icon": "security-high-symbolic",
         "Id": "org.novrin.shield",
-        "License": "GPL-2.0-or-later",
+        "License": "MIT",
         "Name": "Novrin Shield",
         "Version": "0.1",
         "EnabledByDefault": true

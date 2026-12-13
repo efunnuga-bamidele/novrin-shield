@@ -6,3 +6,5 @@
   No behaviour change: the antivirus command, the firewall, DNS and USB helper, the open Wi-Fi
   dispatcher, the USB notifier, polkit files, firewall zones, systemd units, ClamAV settings, tray
   widget and desktop entry are the files the OS shipped.
+- The tray widget's metadata now gives its licence as MIT, like the rest of the repository
+  (it said GPL-2.0-or-later).

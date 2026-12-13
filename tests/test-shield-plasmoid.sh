@@ -153,12 +153,24 @@ grep -qF 'Layout.preferredWidth: root.windowed ? Kirigami.Units.gridUnit * 54 : 
     && grep -q 'view.store.openWindow()' "${UI}/FullView.qml"
 result "window: an app at 54 grid units wide, a compact popup in the tray with Open Shield" $?
 
-# R22: the tray icon is the theme's own security-high glyph (its Start entry's icon), a mask the score tints.
+# R22: the tray icon is the theme's own security-high glyph, a mask the score tints.
 ok=0
 grep -q 'source: "security-high-symbolic"' "${UI}/main.qml" || ok=1
 grep -q 'Plasmoid.icon: "security-high-symbolic"' "${UI}/main.qml" || ok=1
-grep -q '^Icon=security-high$' "${DESKTOP}" || ok=1
 result "R22: the tray icon is the theme's symbolic security-high glyph, distinct from VPN and Storage" "${ok}"
+
+# The Start entry and the dock use the app's own icon, shipped in hicolor (scalable and 256 px).
+ok=0
+grep -qx 'Icon=org.novrin.shield' "${DESKTOP}" || ok=1
+python3 - "${RUNTIME}/icons/hicolor/scalable/apps/org.novrin.shield.svg" <<'PY' || ok=1
+import sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+sys.exit(0 if root.tag.endswith("svg") and root.get("viewBox") == "0 0 512 512" else 1)
+PY
+head -c 8 "${RUNTIME}/icons/hicolor/256x256/apps/org.novrin.shield.png" | od -An -tx1 | grep -q '89 50 4e 47 0d 0a 1a 0a' || ok=1
+python3 -c 'import struct,sys; d=open(sys.argv[1],"rb").read(24); sys.exit(0 if struct.unpack(">II", d[16:24]) == (256, 256) else 1)' \
+    "${RUNTIME}/icons/hicolor/256x256/apps/org.novrin.shield.png" || ok=1
+result "app icon: the desktop entry uses org.novrin.shield, shipped as a valid SVG and a 256x256 PNG" "${ok}"
 
 grep -qx 'Exec=plasmawindowed org.novrin.shield' "${DESKTOP}" && grep -qx 'Categories=System;' "${DESKTOP}"
 result "desktop entry: opens plasmawindowed org.novrin.shield" $?

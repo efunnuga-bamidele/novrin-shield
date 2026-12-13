@@ -73,6 +73,8 @@ install -D -m 0644 linux/systemd/novrin-shield-scan.timer %{buildroot}%{_useruni
 install -D -m 0644 linux/systemd/novrin-usb-notify.service %{buildroot}%{_userunitdir}/novrin-usb-notify.service
 install -D -m 0644 packaging/80-novrin-shield.preset %{buildroot}%{_userpresetdir}/80-novrin-shield.preset
 install -D -m 0644 linux/applications/org.novrin.shield.desktop %{buildroot}%{_datadir}/applications/org.novrin.shield.desktop
+install -D -m 0644 linux/icons/hicolor/scalable/apps/org.novrin.shield.svg %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/org.novrin.shield.svg
+install -D -m 0644 linux/icons/hicolor/256x256/apps/org.novrin.shield.png %{buildroot}%{_datadir}/icons/hicolor/256x256/apps/org.novrin.shield.png
 # Every file of the widget's tree, as the OS image's install_plasmoid does. A new file not listed
 # in %%files stops the build (installed but unpackaged).
 find linux/plasmoid/org.novrin.shield -type f -print0 | while IFS= read -r -d '' src; do
@@ -115,6 +117,8 @@ done
 %{_userunitdir}/novrin-usb-notify.service
 %{_userpresetdir}/80-novrin-shield.preset
 %{_datadir}/applications/org.novrin.shield.desktop
+%{_datadir}/icons/hicolor/scalable/apps/org.novrin.shield.svg
+%{_datadir}/icons/hicolor/256x256/apps/org.novrin.shield.png
 %dir %{plasmoiddir}
 %dir %{plasmoiddir}/contents
 %dir %{plasmoiddir}/contents/ui
@@ -131,5 +135,8 @@ done
 %{plasmoiddir}/contents/ui/kit/StatTile.qml
 
 %changelog
+* Sun Dec 13 2026 Bamidele Efunnuga <bamideleefunnuga9@gmail.com> - 1.0.1-1
+- App icon: the Novrin Shield shield with a check mark, used by the Start menu entry and the dock
+
 * Sun Dec 13 2026 Bamidele Efunnuga <bamideleefunnuga9@gmail.com> - 1.0.0-1
 - First package: the files the Novrin OS image installs, at the same paths

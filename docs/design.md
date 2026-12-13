@@ -77,7 +77,7 @@ novrin-vpn/
     systemd/novrin-vpn-killswitch.service
     plasmoid/org.novrin.vpn/...          (main.qml, FullView.qml, kit/, metadata.json)
     applications/org.novrin.vpn.desktop
-    icons/hicolor/scalable/apps/novrin-vpn.svg   (fallback app icon only, see Icons)
+    icons/hicolor/scalable/apps/org.novrin.vpn.svg, 256x256/apps/org.novrin.vpn.png   (the app icon, see Icons)
     plasma-updates/aevora-2026-12-vpn.js
     compat/                                (aevora-vpn shim and old .desktop, while the OS keeps them)
   tests/                                   (moved from the OS repo, paths updated)
@@ -104,9 +104,12 @@ zone choice and usbguard daemon settings; the Novrin icon themes and their gener
 `/etc/aevora` → `/etc/novrin` migration (a rename artefact, removed later with the other compat
 parts).
 
-**Icons (Claude's call):** the coloured status icons stay theme assets in the OS's five Novrin
-themes, so a new look needs no app release. The RPM ships only a plain hicolor fallback so the
-app has an icon if a theme lacks one.
+**Icons:** the coloured status icons (the tray glyphs) stay theme assets in the OS's five Novrin
+themes, so a new look needs no app release. Each app has its own icon in hicolor (SVG and 256 px
+PNG), used by its Start entry and the dock, and the Store listing shows the same picture: VPN
+`org.novrin.vpn` (a shield with the N), Shield `org.novrin.shield` (a two-tone shield with a check
+mark). The user's choice, 13 Dec 2026; was a plain fallback and the themes' `network-vpn` /
+`security-high` glyphs.
 
 **History:** the OS repo is already public, so publishing these paths' history exposes nothing new;
 still, a secrets scan (gitleaks) of the filtered history is a gate before the first push.
@@ -158,7 +161,7 @@ in both plasmoids; each repo keeps its own copy (sharing it is not worth a third
   README section "Installing": "Included in Novrin; updates arrive with system updates." The desktop
   Store then shows "How to install" instead of handing an RPM to a bootc system.
   `android` → `^novrin-vpn-.*\.apk$`, installed and updated by the Store app with its SHA-256 check.
-- Icons: the existing `novrin-vpn.svg` / `novrin-shield.svg` rendered to PNG.
+- Icons: each app's own icon (above), the same picture as in the app.
 
 ### VPN feature: reconnect to my last country
 
@@ -275,7 +278,7 @@ layout (list/detail side by side on the tablet).
 - NordVPN auto-connect is synced only when it is already enabled.
 - Novrin-specific defaults (default zone, usbguard disabled, NordVPN install and its group) stay in
   the OS build.
-- Coloured status icons stay in the OS themes; the RPMs carry a plain fallback icon.
+- Coloured status icons stay in the OS themes; the apps carry their own app icon.
 - The `/etc` rename migration lives in the OS, with the "new folder exists means stale" rule.
 - Licence: MIT for both repos, "Copyright (c) 2026 Bamidele Efunnuga", as in novrin-chat (the user's choice, 13 Dec 2026).
 

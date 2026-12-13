@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.1
+
+- App icon: a two-tone shield with a check mark (`org.novrin.shield`, SVG and 256 px PNG). The Start
+  menu entry and the dock use it instead of the theme's generic `security-high` glyph; the tray icon is
+  unchanged.
+
 ## 1.0.0
 
 - Extracted from the Novrin OS repository (`efunnuga-bamidele/novrin`) with its git history.

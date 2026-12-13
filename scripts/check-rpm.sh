@@ -38,7 +38,7 @@ done
     || { echo "missing after install: QML module org.kde.plasma.plasma5support" >&2; exit 1; }
 # The drop-in's timer, the unit "novrin-shield" asks about, and the tmpfiles line's owner.
 for f in /usr/lib/systemd/system/clamav-freshclam-once.timer /usr/lib/systemd/system/clamd@.service \
-        /usr/lib/systemd/system/usbguard.service; do
+        /usr/lib/systemd/system/usbguard.service /usr/lib/systemd/system/systemd-resolved.service; do
     [[ -f "${f}" ]] || { echo "missing after install: ${f}" >&2; exit 1; }
 done
 getent passwd clamupdate >/dev/null || { echo "missing after install: user clamupdate (tmpfiles)" >&2; exit 1; }

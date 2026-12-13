@@ -33,6 +33,7 @@ Requires:       plasma5support
 Requires:       polkit
 Requires:       sed
 Requires:       systemd
+Requires:       systemd-resolved
 Requires:       usbguard
 Requires:       util-linux-core
 # Only the security score's Secure Boot check uses it, and reports "unknown" without it.

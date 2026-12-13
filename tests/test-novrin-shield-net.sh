@@ -1,11 +1,10 @@
 #!/usr/bin/env bash
 # Acceptance cases for novrin-shield-net (Novrin Shield: firewall, encrypted DNS, USB protection,
 # score) and its NetworkManager dispatcher, with stand-ins for the system tools they call.
-# Usage: bash tools/tests/test-novrin-shield-net.sh [path-to-novrin-shield-net] [path-to-dispatcher]
+# Usage: bash tests/test-novrin-shield-net.sh [path-to-novrin-shield-net] [path-to-dispatcher]
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
-RUNTIME="${HERE}/../../desktop/shell/runtime"
-BUILD="${HERE}/../../desktop/image/build_files/build.sh"
+RUNTIME="${HERE}/../linux"
 SCRIPT="${1:-${RUNTIME}/libexec/novrin-shield-net}"
 DISPATCHER="${2:-${RUNTIME}/networkmanager/60-novrin-open-wifi}"
 WORK="$(mktemp -d)"
@@ -131,7 +130,9 @@ result "dispatcher reads one property per nmcli -g call, never the full terse ou
 
 # --- DNS --------------------------------------------------------------------------------------
 mkdir -p "${R}/usr/lib/systemd/resolved.conf.d"
-cp "${RUNTIME}/systemd/novrin-dns.resolved.conf" "${R}/usr/lib/systemd/resolved.conf.d/60-novrin-dns.conf"
+# The image default, as the Novrin OS installs it (novrin-dns.resolved.conf in the OS repository).
+printf '%s\n' '[Resolve]' 'DNS=9.9.9.9#dns.quad9.net 149.112.112.112#dns.quad9.net 2620:fe::fe#dns.quad9.net 2620:fe::9#dns.quad9.net' \
+    'Domains=~.' 'DNSOverTLS=opportunistic' 'DNSSEC=allow-downgrade' > "${R}/usr/lib/systemd/resolved.conf.d/60-novrin-dns.conf"
 [[ "$(run dns status | grep '^mode=')" == mode=opportunistic ]]
 result "dns status reads the image default as opportunistic" $?
 : > "${LOG}"
@@ -144,9 +145,8 @@ DROPIN="${R}/etc/systemd/resolved.conf.d/60-novrin-dns.conf"
 result "dns strict writes Quad9 over TLS (always) and restarts resolved" $?
 [[ "$(run dns status | grep '^mode=')" == mode=strict ]]; result "dns status reads strict from /etc" $?
 run dns opportunistic
-grep -qx 'DNSOverTLS=opportunistic' "${DROPIN}" && grep -qx 'Domains=~.' "${DROPIN}" \
-    && grep -qx 'Domains=~.' "${RUNTIME}/systemd/novrin-dns.resolved.conf"
-result "dns opportunistic and the image default route every lookup without its own domain (~.) to Quad9" $?
+grep -qx 'DNSOverTLS=opportunistic' "${DROPIN}" && grep -qx 'Domains=~.' "${DROPIN}"
+result "dns opportunistic routes every lookup without its own domain (~.) to Quad9" $?
 run dns off
 grep -qx 'DNSOverTLS=no' "${DROPIN}" && ! grep -q '^DNS=' "${DROPIN}"
 result "dns off leaves the network's own DNS, unencrypted" $?
@@ -202,7 +202,28 @@ result "a normal user's usb allow goes through pkexec" $?
 
 # --- score ------------------------------------------------------------------------------------
 mkdir -p "${R}/usr/lib/sysctl.d"
-cp "${RUNTIME}/systemd/novrin-hardening.sysctl.conf" "${R}/usr/lib/sysctl.d/60-novrin-hardening.conf"
+# The kernel hardening values, as the Novrin OS installs them (novrin-hardening.sysctl.conf in the OS repository).
+cat > "${R}/usr/lib/sysctl.d/60-novrin-hardening.conf" <<'EOF'
+# Novrin Shield: kernel hardening.
+kernel.kptr_restrict = 2
+kernel.dmesg_restrict = 1
+kernel.unprivileged_bpf_disabled = 1
+net.core.bpf_jit_harden = 2
+kernel.kexec_load_disabled = 1
+kernel.yama.ptrace_scope = 1
+fs.protected_fifos = 2
+fs.protected_regular = 2
+fs.suid_dumpable = 0
+net.ipv4.conf.all.rp_filter = 2
+net.ipv4.conf.all.accept_redirects = 0
+net.ipv4.conf.default.accept_redirects = 0
+net.ipv4.conf.all.send_redirects = 0
+net.ipv4.conf.default.send_redirects = 0
+net.ipv6.conf.all.accept_redirects = 0
+net.ipv6.conf.default.accept_redirects = 0
+net.ipv4.tcp_syncookies = 1
+net.ipv4.icmp_echo_ignore_broadcasts = 1
+EOF
 while IFS='=' read -r key value; do
     key="${key//[[:space:]]/}"; value="${value//[[:space:]]/}"
     [[ -z "${key}" || "${key}" == \#* ]] && continue
@@ -248,10 +269,6 @@ ok = ({("1025-65535", "tcp"), ("1025-65535", "udp")} <= ports(home)
 sys.exit(0 if ok else 1)
 PY
 result "novrin-home opens what FedoraWorkstation did (1025-65535 tcp/udp, ssh); novrin-public stays strict" $?
-grep -q 'for port in 1025-65535/tcp 1025-65535/udp; do' "${BUILD}" && grep -qF "query-port=\"\${port}\"" "${BUILD}" \
-    && grep -q 'for svc in dhcpv6-client ssh mdns kdeconnect; do' "${BUILD}" \
-    && grep -q 'zone=novrin-public --list-ports' "${BUILD}" && grep -qF "grep -qx 'Domains=~.' /usr/lib/systemd/resolved.conf.d/60-novrin-dns.conf" "${BUILD}"
-result "build.sh asserts the home zone's ports and ssh, no public ports, and Domains=~." $?
 
 # --- polkit rule ------------------------------------------------------------------------------
 node - "${RUNTIME}/polkit/49-novrin-shield-net.rules" <<'JS'

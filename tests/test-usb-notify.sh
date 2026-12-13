@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
 # Acceptance cases for novrin-usb-notify (a notification with Allow / Keep blocked when USBGuard
 # blocks a newly plugged-in device), fed recorded "usbguard watch" output through a stand-in, and
-# for its user unit and build.sh lines.
-# Usage: bash tools/tests/test-usb-notify.sh [path-to-novrin-usb-notify]
+# for its user unit.
+# Usage: bash tests/test-usb-notify.sh [path-to-novrin-usb-notify]
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
-RUNTIME="${HERE}/../../desktop/shell/runtime"
-BUILD="${HERE}/../../desktop/image/build_files/build.sh"
+RUNTIME="${HERE}/../linux"
 SCRIPT="${1:-${RUNTIME}/libexec/novrin-usb-notify}"
 UNIT="${RUNTIME}/systemd/novrin-usb-notify.service"
 WORK="$(mktemp -d)"
@@ -94,15 +93,6 @@ grep -qx 'Restart=on-failure' "${UNIT}" && grep -qE '^RestartSec=[1-9][0-9]*$' "
     && grep -qx 'ExecStart=/usr/libexec/novrin/novrin-usb-notify' "${UNIT}" && grep -qx 'WantedBy=plasma-workspace.target' "${UNIT}" \
     && grep -qx 'ConditionUser=!plasma-setup' "${UNIT}"
 result "user unit: restarts only on failure, after a pause, in the Plasma session" $?
-grep -qF "put_exec \"\${RUNTIME}/libexec/novrin-usb-notify\" /usr/libexec/novrin/novrin-usb-notify" "${BUILD}" \
-    && grep -qx 'systemctl --global enable novrin-usb-notify.service' "${BUILD}" \
-    && grep -q 'plasma-workspace.target.wants/novrin-usb-notify.service' "${BUILD}"
-result "build.sh installs the notifier and enables it for everyone" $?
-grep -qx 'Devices=list,listen' "${RUNTIME}/usbguard/IPCAccessControl-wheel" \
-    && ! grep -qE 'modify|Policy|Parameters' "${RUNTIME}/usbguard/IPCAccessControl-wheel" \
-    && grep -qF '/etc/usbguard/IPCAccessControl.d/:wheel' "${BUILD}" \
-    && grep -qF "s|^IPCAllowedGroups=.*|IPCAllowedGroups=|" "${BUILD}" && grep -qF "! grep -qE '^IPCAllowedGroups=.*[^[:space:]]'" "${BUILD}"
-result "wheel may list and watch USB devices but not change them (IPC access control file)" $?
 
 echo "${pass} passed, ${fail} failed"
 [[ ${fail} -eq 0 ]]

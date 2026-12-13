@@ -2,10 +2,10 @@
 # Acceptance cases for novrin-shield's antivirus commands, in a throwaway HOME with stand-ins for
 # clamscan, clamdscan, notify-send, systemctl, nice and ionice. The stand-in scanners report an
 # EICAR test string as a threat and only ever read files inside this test's own folder.
-# Usage: bash tools/tests/test-novrin-shield-av.sh [path-to-novrin-shield]
+# Usage: bash tests/test-novrin-shield-av.sh [path-to-novrin-shield]
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
-SCRIPT="${1:-${HERE}/../../desktop/shell/runtime/bin/novrin-shield}"
+SCRIPT="${1:-${HERE}/../linux/bin/novrin-shield}"
 WORK="$(mktemp -d)"
 trap 'chmod -R u+rwx "${WORK}" 2>/dev/null; rm -rf "${WORK}"' EXIT
 pass=0; fail=0

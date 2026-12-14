@@ -1,5 +1,5 @@
-// Novrin Shield: a system tray entry for the security score, virus scans and quarantine, the
-// firewall, encrypted DNS and USB protection. The work is done by /usr/bin/novrin-shield (the
+// Novrin Shield: a system tray entry for the security score, file scans and quarantine, the
+// firewall, encrypted DNS and blocking unknown USB devices. The work is done by /usr/bin/novrin-shield (the
 // antivirus, as the person) and /usr/bin/novrin-shield-net (status as the person; changes through
 // pkexec /usr/libexec/novrin-shield-net), which print key=value lines; this file runs them through
 // the wrappers av, net and netRoot only, and keeps the results. Status is read when the
@@ -18,7 +18,7 @@ PlasmoidItem {
     id: root
 
     property var avStatus: ({})        // novrin-shield av-status
-    property var quarantine: []        // [{id, date, threat, path}]
+    property var quarantine: []        // [{id, date, what was found, path}]
     property var scoreChecks: ({})     // novrin-shield-net score (without score=)
     property int score: -1             // -1 until the first answer, or when it had none
     property bool scoreRead: false     // an answer came (with or without a score)
@@ -40,7 +40,7 @@ PlasmoidItem {
     Plasmoid.status: score >= 0 && score < 50 ? PlasmaCore.Types.NeedsAttentionStatus : PlasmaCore.Types.ActiveStatus
     toolTipMainText: i18n("Shield")
     toolTipSubText: score < 0 ? i18n("Checking your security…")
-        : scanning !== "" ? i18n("Scanning for viruses…")
+        : scanning !== "" ? i18n("Scanning files…")
         : i18n("Security score: %1 of 100", score)
 
     switchWidth: Kirigami.Units.gridUnit * 20
@@ -146,10 +146,10 @@ PlasmoidItem {
             root.scanning = "";
             const kv = keyValues(answer.stdout);
             root.messageOk = answer.code === 0;
-            root.message = answer.code === 1 ? i18np("Found %1 threat and moved it to quarantine.",
-                                                     "Found %1 threats and moved them to quarantine.",
+            root.message = answer.code === 1 ? i18np("Found %1 harmful file and moved it to quarantine.",
+                                                     "Found %1 harmful files and moved them to quarantine.",
                                                      parseInt(kv.infected || "1", 10))
-                : answer.code === 0 ? i18n("Scan finished. No threats found.")
+                : answer.code === 0 ? i18n("Scan finished. Nothing harmful found.")
                 : (answer.stderr || i18n("The scan could not finish."));
             refreshAll();
         };
@@ -158,7 +158,7 @@ PlasmoidItem {
     }
     function setRealtime(on) {
         if (!act("realtime")) return;
-        const done = finished(i18n("Real-time protection"), on ? i18n("New downloads are now checked as they arrive.")
+        const done = finished(i18n("Checking new downloads"), on ? i18n("New downloads are now checked as they arrive.")
                                                               : i18n("New downloads are no longer checked as they arrive."));
         if (on) av(["realtime", "on"], done);
         else av(["realtime", "off"], done);
@@ -197,7 +197,7 @@ PlasmoidItem {
     // Turning it on is called only from the USB confirmation dialog in FullView.
     function setUsb(on) {
         if (!act("usb")) return;
-        const done = finished(i18n("USB protection"), on ? i18n("Unknown USB devices are now blocked.")
+        const done = finished(i18n("Blocking unknown USB devices"), on ? i18n("Unknown USB devices are now blocked.")
                                                        : i18n("All USB devices are allowed again."));
         if (on) netRoot(["usb", "on"], done);
         else netRoot(["usb", "off"], done);
@@ -207,22 +207,6 @@ PlasmoidItem {
     function allowUsb(id) {
         if (!act("usb-allow")) return;
         netRoot(["usb", "allow", id], finished(i18n("The USB device"), i18n("The USB device is allowed.")));
-    }
-
-    // The failing checks of the score, in plain words; fix names what FullView offers.
-    function failingChecks() {
-        const c = scoreChecks, out = [];
-        if (c.firewall === "no") out.push({ text: i18n("The firewall is not running"), fix: "" });
-        if (c.firewall_mode !== undefined && c.firewall_mode !== "home" && c.firewall_mode !== "public")
-            out.push({ text: i18n("The firewall is not set to Home or Public"), fix: "firewall-home", label: i18n("Use Home") });
-        if (c.dns_encrypted === "no") out.push({ text: i18n("Encrypted DNS is off"), fix: "dns-on", label: i18n("Turn on") });
-        if (c.usbguard === "no") out.push({ text: i18n("Unknown USB devices are not blocked"), fix: "usb-on", label: i18n("Turn on") });
-        if (c.hardening === "no") out.push({ text: i18n("Extra system protections are not active"), fix: "" });
-        if (c.selinux_enforcing === "no") out.push({ text: i18n("App confinement (SELinux) is not enforcing"), fix: "" });
-        if (c.secure_boot === "no") out.push({ text: i18n("Secure Boot is off"), fix: "" });
-        if (c.secure_boot === "unknown") out.push({ text: i18n("Secure Boot could not be checked"), fix: "" });
-        if (c.auto_updates === "no") out.push({ text: i18n("Automatic updates are off"), fix: "" });
-        return out;
     }
 
     // While the popup is open: every 60 s. Closed: nothing runs.
@@ -289,8 +273,8 @@ PlasmoidItem {
         store: root
         // In its own window: an app with a sidebar. In the tray: a compact popup.
         Layout.preferredWidth: root.windowed ? Kirigami.Units.gridUnit * 54 : Kirigami.Units.gridUnit * 22
-        Layout.preferredHeight: root.windowed ? Kirigami.Units.gridUnit * 36 : Math.max(Kirigami.Units.gridUnit * 14, implicitHeight)
+        Layout.preferredHeight: root.windowed ? Kirigami.Units.gridUnit * 36 : implicitHeight
         Layout.minimumWidth: root.windowed ? Kirigami.Units.gridUnit * 52 : Kirigami.Units.gridUnit * 18
-        Layout.minimumHeight: root.windowed ? Kirigami.Units.gridUnit * 34 : Kirigami.Units.gridUnit * 12
+        Layout.minimumHeight: root.windowed ? Kirigami.Units.gridUnit * 34 : implicitHeight
     }
 }

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">
+<!-- Novrin Shield emblem: file scans: a magnifier. Original Novrin work. -->
+<defs>
+<linearGradient id="b" x1=".15" y1="0" x2=".85" y2="1"><stop offset="0" stop-color="#a5e4ff"/><stop offset=".48" stop-color="#0ea5e9"/><stop offset="1" stop-color="#0a3d6b"/></linearGradient>
+<linearGradient id="h" x1="0" y1="0" x2="0" y2=".55"><stop offset="0" stop-color="#fff" stop-opacity=".6"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+<radialGradient id="s" cx=".5" cy="1.05" r=".7"><stop offset="0" stop-color="#0a3d6b" stop-opacity=".9"/><stop offset="1" stop-color="#0a3d6b" stop-opacity="0"/></radialGradient>
+<linearGradient id="w" gradientUnits="userSpaceOnUse" x1="0" y1="-24" x2="0" y2="24"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#d4e0ff"/></linearGradient>
+</defs>
+<g transform="rotate(-10 60 60)"><path d="M40 22H80A18 18 0 0 1 98 40V80A18 18 0 0 1 80 98H40A18 18 0 0 1 22 80V40A18 18 0 0 1 40 22Z" fill="url(#b)"/><path d="M40 22H80A18 18 0 0 1 98 40V80A18 18 0 0 1 80 98H40A18 18 0 0 1 22 80V40A18 18 0 0 1 40 22Z" fill="url(#s)"/></g>
+<path d="M40 22H80A18 18 0 0 1 98 40V80A18 18 0 0 1 80 98H40A18 18 0 0 1 22 80V40A18 18 0 0 1 40 22Z" transform="rotate(-10 60 60)" fill="url(#h)"/>
+<path d="M40 22H80A18 18 0 0 1 98 40V80A18 18 0 0 1 80 98H40A18 18 0 0 1 22 80V40A18 18 0 0 1 40 22Z" transform="rotate(-10 60 60)" fill="none" stroke="#fff" stroke-opacity=".32" stroke-width="1.5"/>
+<g transform="translate(60 63)" opacity=".42"><path d="M5 5L17 17" stroke="#0a3d6b" fill="none" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><path d="M-4 -4m-12 0a12 12 0 1 0 24 0a12 12 0 1 0 -24 0" stroke="#0a3d6b" fill="none" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></g>
+<g transform="translate(60 60)"><path d="M5 5L17 17" stroke="url(#w)" fill="none" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><path d="M-4 -4m-12 0a12 12 0 1 0 24 0a12 12 0 1 0 -24 0" stroke="url(#w)" fill="none" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></g>
+</svg>

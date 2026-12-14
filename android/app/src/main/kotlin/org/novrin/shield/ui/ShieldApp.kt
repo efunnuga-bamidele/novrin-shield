@@ -111,6 +111,9 @@ fun ShieldScreen(state: RunState, wifi: WifiSetting, onCheck: () -> Unit, onStop
         val wide = maxWidth >= EXPANDED_WIDTH
         val result = state.report?.results?.find { it.id.name == selected }?.takeIf { !state.running }
         val detailSheet = !wide && result != null
+        // The sheet keeps showing the last result while it slides out, rather than emptying to its handle.
+        var sheetResult by remember { mutableStateOf(result) }
+        if (result != null) sheetResult = result
         val behind = if (detailSheet || settingsOpen) Modifier.clearAndSetSemantics {} else Modifier
         NovrinScaffold(
             behind,
@@ -133,9 +136,9 @@ fun ShieldScreen(state: RunState, wifi: WifiSetting, onCheck: () -> Unit, onStop
                 Body(state, null, { selected = it }, body)
             }
         }
-        val sheetTitle = stringResource(result?.id?.let(::titleRes) ?: R.string.app_name)
+        val sheetTitle = stringResource(sheetResult?.id?.let(::titleRes) ?: R.string.app_name)
         Sheet(detailSheet, sheetTitle, onDismiss = { selected = null }) {
-            if (result != null) DetailContent(result, onClose = { selected = null })
+            sheetResult?.let { DetailContent(it, onClose = { selected = null }) }
         }
         Sheet(settingsOpen, stringResource(R.string.settings_heading), onDismiss = { settingsOpen = false }) {
             SettingsContent(wifi, onClose = { settingsOpen = false })

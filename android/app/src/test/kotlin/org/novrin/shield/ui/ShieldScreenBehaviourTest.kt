@@ -77,6 +77,18 @@ class ShieldScreenBehaviourTest {
         rule.onNodeWithText("Why it matters").assertExists()
     }
 
+    @Test
+    fun `a closing detail sheet keeps its content while it slides out`() {
+        rule.mainClock.autoAdvance = false
+        rule.setContent { NovrinTheme(motion = true) { ShieldScreen(done, wifi, {}, {}, CheckId.DEVELOPER_OPTIONS.name) } }
+        rule.mainClock.advanceTimeBy(2_000)
+        rule.onNodeWithText("Not now").performClick()
+        rule.mainClock.advanceTimeBy(100)
+        rule.onNodeWithText("Why it matters").assertExists()
+        rule.mainClock.advanceTimeBy(2_000)
+        rule.onAllNodesWithText("Why it matters").assertCountEquals(0)
+    }
+
     /** The active card, from its overline to its last item line, lies inside the scrolling rows. */
     private fun assertActiveCardVisible(overline: String, lastLine: String) {
         val rows = rule.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)).fetchSemanticsNode()

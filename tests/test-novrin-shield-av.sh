@@ -360,7 +360,8 @@ sleep 1; kill -TERM "${pid}"; wait "${pid}"; stopped=$?
 rm -f "${WORK}/slow"
 if compgen -G "${STATE}/realtime.stamp.*" >/dev/null; then rc=1; else rc=0; fi
 result "scan-new stopped while scanning leaves no temporary stamp" "${rc}"
-[[ "${stopped}" -eq 143 ]]; result "scan-new stopped by SIGTERM exits 143 (got ${stopped})" $?
+if [[ "${stopped}" -eq 143 ]]; then rc=0; else rc=1; fi
+result "scan-new stopped by SIGTERM exits 143 (got ${stopped})" "${rc}"
 
 # A file replaced while the scanner runs, after the scanner read it: recorded as it was when listed,
 # so the new file is scanned (in this run or the next), never taken as already scanned.

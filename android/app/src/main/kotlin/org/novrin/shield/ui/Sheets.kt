@@ -114,7 +114,9 @@ internal fun Sheet(visible: Boolean, title: String, onDismiss: () -> Unit, conte
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
             Column(
                 Modifier.widthIn(max = 640.dp).fillMaxWidth().heightIn(max = maxHeight)
-                    .clip(shape).background(NovrinBrushes.Sheet, shape).border(1.dp, NovrinColors.SheetBorder, shape)
+                    // The tokens' sheet is 94% opaque over a 30 px blur; without the blur, a solid base
+                    // under it keeps the screen behind from showing through the text.
+                    .clip(shape).background(NovrinColors.Base1, shape).background(NovrinBrushes.Sheet, shape).border(1.dp, NovrinColors.SheetBorder, shape)
                     .semantics { paneTitle = title; isTraversalGroup = true }
                     .windowInsetsPadding(WindowInsets.navigationBars)
                     .verticalScroll(rememberScrollState())
@@ -267,7 +269,7 @@ private fun SubHeading(text: String) {
 internal fun PillButton(label: String, accent: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(NovrinRadii.Button)
     Box(
-        Modifier.heightIn(min = 48.dp).clip(shape)
+        Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp).clip(shape)
             .then(if (accent) Modifier.background(NovrinBrushes.Accent, shape) else Modifier.background(NovrinColors.IconButton, shape))
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 18.dp, vertical = 12.dp),

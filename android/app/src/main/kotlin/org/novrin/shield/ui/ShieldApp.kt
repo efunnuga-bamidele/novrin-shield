@@ -1,5 +1,9 @@
 package org.novrin.shield.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -25,6 +29,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -48,6 +54,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import org.novrin.shield.R
 import org.novrin.shield.checkup.Band
 import org.novrin.shield.checkup.CheckId
@@ -59,6 +66,8 @@ import org.novrin.shield.ui.look.DotStatus
 import org.novrin.shield.ui.look.EllipseRadial
 import org.novrin.shield.ui.look.Emblem
 import org.novrin.shield.ui.look.GlassCard
+import org.novrin.shield.ui.look.LocalMotion
+import org.novrin.shield.ui.look.NovrinEasing
 import org.novrin.shield.ui.look.NovrinColors
 import org.novrin.shield.ui.look.NovrinRadii
 import org.novrin.shield.ui.look.NovrinScaffold
@@ -70,6 +79,7 @@ import org.novrin.shield.ui.look.ShieldEmblem
 import org.novrin.shield.ui.look.StatusDot
 import org.novrin.shield.ui.look.cssLinear
 import org.novrin.shield.ui.look.loopingFloat
+import org.novrin.shield.ui.look.motionSpec
 import org.novrin.shield.ui.look.scoreColor
 
 /** The selection key of the open Wi-Fi notice (it opens the settings sheet; checks use their CheckId name). */
@@ -202,15 +212,38 @@ private fun OrbitRings(modifier: Modifier) {
     }
 }
 
+/** The active card's height; the other rows share what is left (tokens section 9). */
+private val ACTIVE_HEIGHT = 280.dp
+
+/** Rows never shrink below this; on a short screen the column scrolls instead. */
+private val MIN_ROW_HEIGHT = 44.dp
+
+/**
+ * One row per check, the active one a [ACTIVE_HEIGHT] card. Heights spring as the card moves on
+ * (tokens: layout 750 ms spring), instantly without motion.
+ */
 @Composable
 private fun RunningRows(state: RunState, modifier: Modifier) {
-    Column(modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(NovrinSpace.TileGap)) {
-        CheckId.entries.forEachIndexed { i, id ->
-            val finished = state.finished.getOrNull(i)
-            when {
-                i == state.active -> ActiveCard(state, Modifier.fillMaxWidth().height(280.dp))
-                finished != null -> CheckRow(id, finished, Modifier.weight(1f), twoLine = false)
-                else -> CheckRow(id, null, Modifier.weight(1f).alpha(.55f), twoLine = false)
+    val motion = LocalMotion.current
+    BoxWithConstraints(modifier.padding(bottom = 8.dp)) {
+        val n = CheckId.entries.size
+        val gap = NovrinSpace.TileGap
+        val rowHeight = ((maxHeight - ACTIVE_HEIGHT - gap * (n - 1)) / (n - 1)).coerceAtLeast(MIN_ROW_HEIGHT)
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(gap)) {
+            CheckId.entries.forEachIndexed { i, id ->
+                val active = i == state.active
+                val height by animateDpAsState(
+                    if (active) ACTIVE_HEIGHT else rowHeight,
+                    motionSpec(motion, spring(dampingRatio = .65f, stiffness = 300f)),
+                    label = "row height",
+                )
+                val row = Modifier.fillMaxWidth().height(height)
+                val finished = state.finished.getOrNull(i)
+                when {
+                    active -> ActiveCard(state, row)
+                    finished != null -> CheckRow(id, finished, row, twoLine = false)
+                    else -> CheckRow(id, null, row.alpha(.55f), twoLine = false)
+                }
             }
         }
     }
@@ -242,21 +275,43 @@ private fun ActiveCard(state: RunState, modifier: Modifier) {
             val name = stringResource(titleRes(r.id)).replaceFirstChar { it.lowercase() }
             Text(stringResource(R.string.checking_name, name), Modifier.widthIn(max = 210.dp), style = NovrinType.TileHeadline)
             Spacer(Modifier.weight(1f))
+            val lines = when {
+                !state.activeResolved -> listOf(DotStatus.Checking to stringResource(titleRes(r.id)))
+                r.apps.isNotEmpty() -> r.apps.take(3).map { dotFor(r.status) to it.app.label }
+                else -> listOf(dotFor(r.status) to checkLine(r))
+            }
             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                when {
-                    !state.activeResolved -> ItemLine(DotStatus.Checking, stringResource(titleRes(r.id)))
-                    r.apps.isNotEmpty() -> for (f in r.apps.take(3)) ItemLine(dotFor(r.status), f.app.label)
-                    else -> ItemLine(dotFor(r.status), checkLine(r))
+                lines.forEachIndexed { k, (dot, text) ->
+                    ItemLine(dot, text, Modifier.staggeredIn(k, state.active to state.activeResolved))
                 }
             }
         }
     }
 }
 
+/**
+ * Item [index] fades and rises 8 dp into place, 90 ms after the one before (tokens: 350 ms), each
+ * time [key] changes. Without motion it is simply there.
+ */
 @Composable
-private fun ItemLine(dot: DotStatus, text: String) {
+private fun Modifier.staggeredIn(index: Int, key: Any): Modifier {
+    val motion = LocalMotion.current
+    val k = remember(key) { Animatable(if (motion) 0f else 1f) }
+    LaunchedEffect(key, motion) {
+        if (!motion) return@LaunchedEffect k.snapTo(1f)
+        delay(index * 90L)
+        k.animateTo(1f, tween(350, easing = NovrinEasing.Ease))
+    }
+    return graphicsLayer {
+        alpha = k.value
+        translationY = (1f - k.value) * 8.dp.toPx()
+    }
+}
+
+@Composable
+private fun ItemLine(dot: DotStatus, text: String, modifier: Modifier = Modifier) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Color(0x1FFFFFFF)).padding(horizontal = 10.dp, vertical = 5.dp),
+        modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Color(0x1FFFFFFF)).padding(horizontal = 10.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         StatusDot(dot, size = 10.dp)
@@ -367,9 +422,13 @@ private fun CheckRow(
                     Text(line, style = NovrinType.Caption.copy(color = NovrinColors.Text2), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             } else {
-                Text(title, Modifier.weight(1f), style = NovrinType.TileLabel.copy(color = NovrinColors.Text), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // The title keeps its room (the longest is about 205 dp); the result takes what is left.
+                Text(title, Modifier.widthIn(max = 210.dp), style = NovrinType.TileLabel.copy(color = NovrinColors.Text), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.width(8.dp))
-                Text(line, Modifier.widthIn(max = 150.dp), style = NovrinType.Caption.copy(color = NovrinColors.Text2), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    line, Modifier.weight(1f), style = NovrinType.Caption.copy(color = NovrinColors.Text2),
+                    textAlign = TextAlign.End, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
             }
             Spacer(Modifier.width(10.dp))
             StatusDot(dot)

@@ -5,6 +5,7 @@
 //   idle     never checked: score answers without a score= line, no scan has run
 //   running  a check-up under way: firewall, USB and the antivirus have answered; score and dns
 //            status are held back (null: still running), so the view shows them in progress
+//   running-dns  the same, with dns status answered: only the score is held back
 //   done     mixed: firewall and USB OK; DNS not encrypted, updates off and hardening missing need
 //            attention; Secure Boot could not be checked (unknown); score 58
 // Changes (scan, realtime, firewall mode, …) answer exit 0 with nothing: nothing happens in a render.
@@ -53,6 +54,7 @@ function answer(state, source) {
     }
     if (a[0] !== "novrin-shield-net") return ok("");  // pkexec changes, plasmawindowed
     if (state === "running" && (cmd === "score" || cmd === "dns status")) return null;
+    if (state === "running-dns" && cmd === "score") return null;
     if (cmd === "score") return ok(kv(idle ? scoreIdle : scoreDone));
     if (cmd === "firewall status") return ok(kv(firewall));
     if (cmd === "dns status") return ok(kv(dns));

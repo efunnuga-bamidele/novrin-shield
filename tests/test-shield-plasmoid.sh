@@ -127,7 +127,7 @@ ok = 'net(["usb", "blocked"]' in refresh
 ok &= re.search(r'function allowUsb\(id\) \{[^}]*netRoot\(\["usb", "allow", id\]', main) is not None
 ok &= main.count('"usb", "allow"') == 1 and full.count("allowUsb(") == 1 and "allowUsb(modelData.id)" in full
 ok &= 'i18n("Blocked devices")' in full and 'i18n("No blocked devices")' in full and 'text: i18n("Allow")' in full
-usb = full[full.index('i18n("USB protection")'):]
+usb = full[full.index('i18n("USB devices")'):]
 ok &= usb.count('view.store.usb.protection === "on"') >= 4 and "modelData.product" in usb
 sys.exit(0 if ok else 1)
 PY
@@ -147,8 +147,8 @@ result "colours: no hard-coded colour literals (the view and its kit) outside th
 # widget's QML string literals and comments. Code is not checked, so property access on parsed CLI
 # data (entry.threat, usb.protection) stays allowed. The one exemption is the proper name Secure
 # Boot, which the score's secure_boot check reports.
-# STEP2_PENDING: FullView.qml still carries the old wording until the step-2 rewrite of the view;
-# that rewrite empties this list.
+# STEP2_PENDING: FullView.qml still carries the old wording in its Settings pages, tray popup and their
+# helpers (step 2a rewrote Home); the step-2b rewrite of those empties this list.
 STEP2_PENDING=(FullView.qml)
 python3 - "${UI}" "${STEP2_PENDING[@]}" <<'PY2'
 import pathlib, re, sys

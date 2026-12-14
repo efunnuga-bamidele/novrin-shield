@@ -1,11 +1,16 @@
-// The Novrin Shield view. In its own window (plasmawindowed) it is an app: a slim sidebar and five
-// pages (Overview, Virus protection, Firewall, Encrypted DNS, USB protection) drawn with the shared
-// kit in ./kit. In the tray popup it is compact: a status line, Quick scan and Open Shield.
-// Theme colours only. Deleting a quarantined file and turning USB protection on each start only
-// from their confirmation dialogs at the end of this file. Original Novrin work.
+// The Novrin Shield view. In its own window (plasmawindowed) it is an app drawn with the Novrin kit
+// in ./kit (one Tokens instance, passed to each component): a slim rail (Home, Settings, Refresh)
+// and the check-up on Home. Idle: the hero card and the round Check button. Running: the six
+// checks in a 3 by 3 grid, the one being checked as a large tile that moves round the grid, each
+// step done when its answers are in. Done: the score, the six results, and a sheet with the
+// details of the one clicked. Settings holds the pages for scans, the firewall, encrypted DNS and
+// USB devices. In the tray popup it is compact: a status line, Quick scan and Open Shield.
+// Deleting a quarantined file and blocking unknown USB devices each start only from their
+// confirmation dialogs at the end of this file. Original Novrin work.
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Shapes
+import QtQuick.Templates as T
 import org.kde.plasma.components as PC3
 import org.kde.plasma.extras as PlasmaExtras
 import org.kde.kirigami as Kirigami
@@ -15,6 +20,7 @@ Item {
     id: view
     property var store
 
+    readonly property Kit.Tokens tokens: Kit.Tokens {}
     readonly property bool appMode: store.windowed && width >= 720
     readonly property real gu: Kirigami.Units.gridUnit
     readonly property real pad: gu * 2
@@ -23,14 +29,201 @@ Item {
         Kirigami.Theme.textColor, Kirigami.Theme.backgroundColor, 0.35)
     readonly property bool busy: store.acting !== "" || store.scanning !== ""
     readonly property var failing: store.failingChecks()
+    // 0 Home; 1 to 4 the Settings pages (Scans, Firewall, Encrypted DNS, USB devices).
     property int page: 0
     readonly property var pages: [
-        { title: i18n("Overview"), icon: "speedometer" },
-        { title: i18n("Virus protection"), icon: "security-high" },
+        { title: i18n("Scans"), icon: "system-search" },
         { title: i18n("Firewall"), icon: "network-connect" },
         { title: i18n("Encrypted DNS"), icon: "globe" },
-        { title: i18n("USB protection"), icon: "drive-removable-media-usb" }
+        { title: i18n("USB devices"), icon: "drive-removable-media-usb" }
     ]
+    // Shown: visible, in a window that is shown and not minimised. The kit's endless animations
+    // run only then.
+    readonly property bool live: view.visible && Window.window !== null && Window.window.visible && Window.window.visibility !== Window.Minimized
+
+    // --- The check-up ------------------------------------------------------------------------
+    // Six checks, each read from the answers it names (main.qml's refreshAll reads them all).
+    readonly property var checks: [
+        { name: i18n("Firewall"), emblem: "emblem-firewall", sources: ["firewall"],
+          items: [i18n("Firewall running"), i18n("Network mode")] },
+        { name: i18n("USB devices"), emblem: "emblem-usb", sources: ["usb", "usbBlocked"],
+          items: [i18n("Unknown devices"), i18n("Blocked devices")] },
+        { name: i18n("DNS"), emblem: "emblem-dns", sources: ["dns"],
+          items: [i18n("Resolver"), i18n("Encrypted DNS")] },
+        { name: i18n("Updates"), emblem: "emblem-updates", sources: ["score"],
+          items: [i18n("Automatic updates")] },
+        { name: i18n("Hardening"), emblem: "emblem-hardening", sources: ["score"],
+          items: [i18n("System hardening"), i18n("App confinement (SELinux)")] },
+        { name: i18n("Secure Boot"), emblem: "emblem-boot", sources: ["score"],
+          items: [i18n("Secure Boot")] }
+    ]
+    property bool checking: false      // a check-up is running
+    property bool ran: false           // a check-up finished since the view opened
+    property int step: 0               // the check being looked at, while checking
+    property var answered: ({})        // the answers in since the check-up started
+    property bool dwelt: false         // the current step has been shown for its moment
+    property int detail: -1            // the check whose details sheet is open; -1 none
+    // Done once a score is known (or a check-up finished without one) and nothing is running.
+    readonly property string phase: checking ? "running" : store.score >= 0 || ran ? "done" : "idle"
+    readonly property var results: [0, 1, 2, 3, 4, 5].map(i => checkResult(i))
+    readonly property int attentionCount: results.filter(r => r.kind === "attn").length
+    readonly property int unknownCount: results.filter(r => r.kind === "unknown").length
+
+    function checkUp() {
+        answered = {};
+        detail = -1;
+        checking = true;
+        beginStep(0);
+        store.refreshAll();
+    }
+    function stopCheckUp() {
+        dwell.stop();
+        checking = false;
+    }
+    function beginStep(i) {
+        step = i;
+        dwelt = false;
+        dwell.restart();
+    }
+    function stepAnswered(i) { return checks[i].sources.every(source => answered[source] === true); }
+    // The next step once this one's answers are in and it has been shown for its moment.
+    function advance() {
+        if (!checking || !dwelt || !stepAnswered(step)) return;
+        if (step === checks.length - 1) {
+            checking = false;
+            ran = true;
+        } else {
+            beginStep(step + 1);
+        }
+    }
+    function markAnswered(source) {
+        if (!checking) return;
+        const a = Object.assign({}, answered);
+        a[source] = true;
+        answered = a;
+        advance();
+    }
+    Timer {
+        id: dwell
+        interval: view.tokens.reducedMotion ? 0 : 600
+        onTriggered: {
+            view.dwelt = true;
+            view.advance();
+        }
+    }
+    // Each answer of main.qml's refreshAll lands in one of these; a new answer is a new value.
+    Connections {
+        target: view.store
+        function onFirewallChanged() { view.markAnswered("firewall"); }
+        function onUsbChanged() { view.markAnswered("usb"); }
+        function onUsbBlockedChanged() { view.markAnswered("usbBlocked"); }
+        function onDnsChanged() { view.markAnswered("dns"); }
+        function onScoreChecksChanged() { view.markAnswered("score"); }
+    }
+    // Escape closes the details sheet, or leaves Settings; not while a dialog is open.
+    Shortcut {
+        sequence: "Escape"
+        enabled: view.appMode && (view.detail >= 0 || view.page !== 0) && !confirmDelete.visible && !confirmUsb.visible
+        onActivated: {
+            if (view.detail >= 0) view.detail = -1;
+            else view.page = 0;
+        }
+    }
+
+    function img(name) { return Qt.resolvedUrl("../images/" + name + ".svg"); }
+    // One check's result: kind (ok, attn, unknown), its line, what was found and the fix offered.
+    function result(kind, line, found, fixName, label) {
+        return { kind: kind, line: line, found: found, fix: fixName || "", label: label || "" };
+    }
+    function checkResult(i) {
+        const unknown = found => result("unknown", i18n("Couldn't be checked"), found);
+        const c = store.scoreChecks;
+        if (i === 0) {
+            const f = store.firewall;
+            if (!known(f)) return unknown(i18n("The firewall's status could not be read."));
+            if (f.running === "no") return result("attn", i18n("Off"), i18n("The firewall is not running."));
+            if (f.mode === "home") return result("ok", i18n("On · Home"), i18n("The firewall is on, in Home mode."));
+            if (f.mode === "public") return result("ok", i18n("On · Public"), i18n("The firewall is on, in Public mode."));
+            return result("attn", i18n("On · Custom"), i18n("The firewall is on, but not set to Home or Public."), "firewall-home", i18n("Use Home"));
+        }
+        if (i === 1) {
+            const u = store.usb;
+            if (!known(u)) return unknown(i18n("The USB device setting could not be read."));
+            if (u.protection !== "on")
+                return result("attn", i18n("Unknown devices allowed"), i18n("Any USB device plugged in works straight away."), "usb-on", i18n("Turn on"));
+            const n = store.usbBlocked.length;
+            return result("ok", n > 0 ? i18np("%1 device blocked", "%1 devices blocked", n) : i18n("Unknown devices blocked"),
+                          i18n("USB devices you have not allowed are blocked."));
+        }
+        if (i === 2) {
+            const d = store.dns;
+            if (!known(d)) return unknown(i18n("The DNS setting could not be read."));
+            if (d.mode === "strict") return result("ok", i18n("Encrypted · Strict"), i18n("Website lookups are always encrypted."));
+            if (d.mode === "opportunistic") return result("ok", i18n("Encrypted"), i18n("Website lookups are encrypted whenever the network allows it."));
+            return result("attn", i18n("Not encrypted"), i18n("Website lookups go out unencrypted."), "dns-on", i18n("Turn on"));
+        }
+        if (i === 3) {
+            if (c.auto_updates === "yes") return result("ok", i18n("Automatic"), i18n("Updates are installed automatically."));
+            if (c.auto_updates === "no") return result("attn", i18n("Automatic updates off"), i18n("Updates are not installed automatically."));
+            return unknown(i18n("Whether updates are automatic could not be read."));
+        }
+        if (i === 4) {
+            const off = [];
+            if (c.hardening === "no") off.push(i18n("Extra system hardening is not active."));
+            if (c.selinux_enforcing === "no") off.push(i18n("App confinement (SELinux) is not enforcing."));
+            if (off.length === 2) return result("attn", i18n("Hardening and confinement off"), off.join(" "));
+            if (off.length === 1) return result("attn", c.hardening === "no" ? i18n("Hardening not active") : i18n("Confinement not enforcing"), off[0]);
+            if (c.hardening === "yes" && c.selinux_enforcing === "yes")
+                return result("ok", i18n("Active"), i18n("Extra hardening is active and SELinux is enforcing."));
+            return unknown(i18n("Hardening and confinement could not be read."));
+        }
+        if (c.secure_boot === "yes") return result("ok", i18n("On"), i18n("Secure Boot is on."));
+        if (c.secure_boot === "no") return result("attn", i18n("Off"), i18n("Secure Boot is off in this computer's firmware settings."));
+        return unknown(i18n("Secure Boot could not be checked on this computer."));
+    }
+    readonly property var why: [
+        i18n("The firewall decides which devices on your network can reach this computer. Home lets devices you trust find it; Public hides it."),
+        i18n("A USB stick or cable can pretend to be a keyboard and type commands. Blocking devices you have not allowed stops that."),
+        i18n("Every website you visit is looked up first. Encrypted lookups keep that list private from the network you are on."),
+        i18n("Updates fix weaknesses that attackers already know about. Automatic updates install them without you having to remember."),
+        i18n("Hardening and app confinement limit what a misbehaving app can reach on this computer."),
+        i18n("Secure Boot checks that the software starting this computer has not been tampered with.")
+    ]
+    // A tile's status: not checked yet (idle), waiting (running, later), or its result.
+    function tileKind(i) {
+        if (phase === "idle" || phase === "running" && i > step) return "waiting";
+        return results[i].kind;
+    }
+    function tileLine(i) {
+        if (phase === "idle") return i18n("Not checked yet");
+        if (phase === "running" && i > step) return i18n("Waiting");
+        return results[i].line;
+    }
+    function gradeWord() {
+        const s = store.score;
+        return s < 0 ? i18n("Not known") : s >= 80 ? i18n("Good") : s >= 50 ? i18n("Fair") : i18n("Needs work");
+    }
+    // Where tile i sits on Home (w by h): idle and done, two rows of three under the hero or the
+    // score; running, a 3 by 3 grid where the current check takes 2 by 2, moving clockwise from
+    // the top left, and the others fill the free cells in check order.
+    function tileRect(i, w, h) {
+        const g = tokens.gutter, gap = tokens.tileGap, gw = w - 2 * g, gh = h - 128 - g;
+        const cw = (gw - 2 * gap) / 3;
+        if (phase === "running") {
+            const ch = (gh - 2 * gap) / 3;
+            const c = [[0, 0], [1, 0], [1, 1], [0, 1], [0, 0], [1, 0]][step];
+            if (i === step) return { x: g + c[0] * (cw + gap), y: g + c[1] * (ch + gap), w: 2 * cw + gap, h: 2 * ch + gap };
+            const free = [];
+            for (let r = 0; r < 3; r++)
+                for (let col = 0; col < 3; col++)
+                    if (col < c[0] || col > c[0] + 1 || r < c[1] || r > c[1] + 1) free.push([col, r]);
+            const k = free[i < step ? i : i - 1];
+            return { x: g + k[0] * (cw + gap), y: g + k[1] * (ch + gap), w: cw, h: ch };
+        }
+        const top = g + (phase === "done" ? 136 : tokens.heroHeight) + gap;
+        const th = (gh - (top - g) - gap) / 2;
+        return { x: g + (i % 3) * (cw + gap), y: top + Math.floor(i / 3) * (th + gap), w: cw, h: th };
+    }
 
     implicitHeight: compact.implicitHeight + 2 * Kirigami.Units.largeSpacing * 1.5
 
@@ -227,6 +420,116 @@ Item {
         }
     }
 
+    // A line of text in the Novrin look.
+    component Line: Text {
+        color: view.tokens.textPrimary
+        font.family: view.tokens.fontFamily
+        font.pixelSize: view.tokens.typeRow
+        wrapMode: Text.Wrap
+    }
+    // A rounded button: the accent gradient when primary, glass otherwise.
+    component PillButton: T.AbstractButton {
+        id: pill
+        property bool primary: false
+        implicitHeight: 36
+        implicitWidth: pillLabel.implicitWidth + 2 * view.tokens.space4
+        hoverEnabled: true
+        activeFocusOnTab: true
+        opacity: enabled ? 1 : 0.45
+        Accessible.role: Accessible.Button
+        Accessible.name: text
+        Keys.onReturnPressed: pill.clicked()
+        Keys.onEnterPressed: pill.clicked()
+        background: Item {
+            Kit.Fill {
+                anchors.fill: parent
+                radius: view.tokens.radiusButton
+                angle: 135
+                colors: view.tokens.accentGradient
+                visible: pill.primary
+            }
+            Rectangle {
+                anchors.fill: parent
+                radius: view.tokens.radiusButton
+                visible: !pill.primary
+                color: pill.hovered ? view.tokens.chipBorder : view.tokens.chipFill
+                border.color: view.tokens.chipBorder
+            }
+            Rectangle {  // the focus ring
+                anchors.fill: parent
+                anchors.margins: -3
+                radius: view.tokens.radiusButton + 3
+                color: view.tokens.transparent
+                border.width: 2
+                border.color: view.tokens.focusRing
+                visible: pill.visualFocus
+            }
+        }
+        contentItem: Text {
+            id: pillLabel
+            text: pill.text
+            color: view.tokens.white
+            font.family: view.tokens.fontFamily
+            font.pixelSize: view.tokens.typeButton
+            font.weight: view.tokens.weightSemi
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+        }
+    }
+    // A button of the rail: a 40px rounded square with an icon, the accent bar at its left when selected.
+    component RailButton: T.AbstractButton {
+        id: railButton
+        property bool selected: false
+        implicitWidth: 64
+        implicitHeight: 40
+        hoverEnabled: true
+        activeFocusOnTab: true
+        Accessible.role: Accessible.Button
+        Accessible.name: text
+        Keys.onReturnPressed: railButton.clicked()
+        Keys.onEnterPressed: railButton.clicked()
+        background: Item {
+            Kit.Fill {
+                y: 10
+                width: 3
+                height: 20
+                radius: 1.5
+                visible: railButton.selected
+                colors: view.tokens.accentGradient
+            }
+            Rectangle {
+                x: 12
+                width: 40
+                height: 40
+                radius: view.tokens.radiusButton
+                color: railButton.selected ? view.tokens.chipFill
+                    : railButton.hovered ? view.tokens.glassBottom : view.tokens.transparent
+            }
+            Rectangle {  // the focus ring
+                x: 10
+                y: -2
+                width: 44
+                height: 44
+                radius: view.tokens.radiusButton + 2
+                color: view.tokens.transparent
+                border.width: 2
+                border.color: view.tokens.focusRing
+                visible: railButton.visualFocus
+            }
+        }
+        contentItem: Item {
+            Kirigami.Icon {
+                x: 22
+                y: 10
+                width: 20
+                height: 20
+                source: railButton.icon.name
+                isMask: true
+                color: railButton.selected ? view.tokens.textPrimary : view.tokens.textTertiary
+            }
+        }
+    }
+
     // ===== Tray popup: compact ==========================================================
     ColumnLayout {
         id: compact
@@ -324,230 +627,457 @@ Item {
     }
 
     // ===== Window: the app ==============================================================
-    Kit.Backdrop {
+    Item {
+        id: app
         anchors.fill: parent
         visible: view.appMode
-    }
-    RowLayout {
-        anchors.fill: parent
-        visible: view.appMode
-        spacing: 0
+        Kit.NovrinBackdrop { anchors.fill: parent; tokens: view.tokens; live: view.live; animated: view.appMode }
 
-        // The slim sidebar: the app's mark, a button per page, refresh at the foot.
-        Rectangle {
-            Layout.fillHeight: true
-            Layout.preferredWidth: view.gu * 4.4
-            color: Kirigami.ColorUtils.adjustColor(Kirigami.Theme.textColor, {"alpha": -246})
+        // --- Rail: the app's icon, Home and Settings; Refresh at the bottom ------------------
+        Item {
+            id: rail
+            width: 64
+            height: parent.height
+            Rectangle {
+                anchors.fill: parent
+                color: view.tokens.glassBottom
+            }
             Rectangle {
                 anchors.right: parent.right
-                anchors.top: parent.top
-                anchors.bottom: parent.bottom
                 width: 1
-                color: Kirigami.ColorUtils.adjustColor(Kirigami.Theme.textColor, {"alpha": -230})
+                height: parent.height
+                color: view.tokens.hairline
             }
-            ColumnLayout {
+            Kirigami.Icon {
+                x: 12
+                y: view.tokens.space5
+                width: 40
+                height: 40
+                source: "org.novrin.shield"
+                fallback: "security-high"
+            }
+            Column {
+                y: 96
+                width: parent.width
+                spacing: view.tokens.space2
+                RailButton {
+                    width: rail.width
+                    text: i18n("Home")
+                    icon.name: "go-home"
+                    selected: view.page === 0
+                    onClicked: view.page = 0
+                }
+                RailButton {
+                    width: rail.width
+                    text: i18n("Settings")
+                    icon.name: "configure"
+                    selected: view.page > 0
+                    onClicked: if (view.page === 0) view.page = 1
+                }
+            }
+            RailButton {
+                y: rail.height - height - view.tokens.space5
+                width: rail.width
+                text: i18n("Refresh")
+                icon.name: "view-refresh"
+                onClicked: view.store.refreshAll()
+            }
+        }
+
+        // --- Home: the check-up -------------------------------------------------------------
+        Item {
+            id: home
+            x: rail.width
+            width: parent.width - rail.width
+            height: parent.height
+            visible: view.page === 0
+            readonly property real gridWidth: width - 2 * view.tokens.gutter
+            readonly property real actionTop: height - 128
+
+            // Idle: what the check-up looks at.
+            Kit.HeroCard {
+                x: view.tokens.gutter
+                y: view.tokens.gutter
+                width: home.gridWidth
+                height: view.tokens.heroHeight
+                visible: view.phase === "idle"
+                tokens: view.tokens
+                live: view.live && visible
+                mode: "off"
+                emblem: view.img("emblem-shield")
+                overline: i18n("Not checked yet")
+                headline: i18n("Check-up")
+                subline: i18n("Looks at the firewall, USB devices, DNS, updates, hardening and Secure Boot.")
+                detail: view.store.score >= 0 ? i18n("Last score: %1 of 100", view.store.score)
+                    : i18n("It takes a few seconds and changes nothing.")
+            }
+
+            // Done: the score and what needs a look.
+            Kit.GlassTile {
+                id: summary
+                x: view.tokens.gutter
+                y: view.tokens.gutter
+                width: home.gridWidth
+                height: 136
+                visible: view.phase === "done"
+                tokens: view.tokens
+                Accessible.name: i18n("Check-up result")
+                Kit.ScoreRing {
+                    id: scoreRing
+                    anchors.left: parent.left
+                    anchors.leftMargin: view.tokens.space2
+                    anchors.verticalCenter: parent.verticalCenter
+                    tokens: view.tokens
+                    diameter: 100
+                    score: view.store.score
+                    grade: view.gradeWord()
+                    caption: i18n("Check-up done")
+                }
+                Column {
+                    anchors.left: scoreRing.right
+                    anchors.leftMargin: view.tokens.space7
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: view.tokens.space2
+                    Row {
+                        spacing: view.tokens.space2
+                        Kit.StatusDot {
+                            anchors.verticalCenter: parent.verticalCenter
+                            tokens: view.tokens
+                            status: view.attentionCount > 0 ? "attn" : "ok"
+                        }
+                        Line {
+                            text: view.attentionCount > 0
+                                ? i18np("%1 needs attention", "%1 need attention", view.attentionCount)
+                                : i18n("Nothing needs attention")
+                            font.pixelSize: view.tokens.typeBody
+                            font.weight: view.tokens.weightSemi
+                        }
+                    }
+                    Row {
+                        visible: view.unknownCount > 0
+                        spacing: view.tokens.space2
+                        Kit.StatusDot {
+                            anchors.verticalCenter: parent.verticalCenter
+                            tokens: view.tokens
+                            status: "unknown"
+                        }
+                        Line {
+                            text: i18np("%1 couldn't be checked", "%1 couldn't be checked", view.unknownCount)
+                            color: view.tokens.textSecondary
+                        }
+                    }
+                    Line {
+                        text: i18n("Click a tile for the details.")
+                        color: view.tokens.textTertiary
+                        font.pixelSize: view.tokens.typeCaption
+                    }
+                }
+            }
+
+            // The six checks: under the hero (idle), moving round the grid (running), the results (done).
+            Repeater {
+                model: view.checks
+                delegate: Kit.GlassTile {
+                    id: tile
+                    required property var modelData
+                    required property int index
+                    readonly property bool active: view.phase === "running" && index === view.step
+                    readonly property var place: view.tileRect(index, home.width, home.height)
+                    x: place.x
+                    y: place.y
+                    width: place.w
+                    height: place.h
+                    z: active ? 1 : 0
+                    Behavior on x { NumberAnimation { duration: view.tokens.durationLayout; easing.type: view.tokens.easeSpring } }
+                    Behavior on y { NumberAnimation { duration: view.tokens.durationLayout; easing.type: view.tokens.easeSpring } }
+                    Behavior on width { NumberAnimation { duration: view.tokens.durationLayout; easing.type: view.tokens.easeSpring } }
+                    Behavior on height { NumberAnimation { duration: view.tokens.durationLayout; easing.type: view.tokens.easeSpring } }
+                    tokens: view.tokens
+                    accent: active
+                    palette: view.tokens.paletteBrand
+                    title: active ? "" : modelData.name
+                    emblem: active ? "" : view.img(modelData.emblem)
+                    status: active ? "" : view.tileLine(index)
+                    statusKind: active ? "" : view.tileKind(index)
+                    opacity: view.phase === "running" && index > view.step ? view.tokens.waitingOpacity : 1
+                    interactive: view.phase === "done"
+                    onClicked: view.detail = index
+                    Accessible.name: active ? i18n("Checking %1", modelData.name) : modelData.name
+
+                    // The check being looked at: its number, its name and its item lines.
+                    Item {
+                        anchors.fill: parent
+                        visible: tile.active
+                        Text {
+                            id: stepLine
+                            x: view.tokens.space3
+                            y: view.tokens.space3
+                            text: i18n("Check %1 of %2", tile.index + 1, view.checks.length).toUpperCase()
+                            color: view.tokens.white
+                            opacity: 0.85
+                            font.family: view.tokens.fontFamily
+                            font.pixelSize: view.tokens.typeOverline
+                            font.weight: view.tokens.weightBold
+                            font.letterSpacing: view.tokens.overlineSpacing
+                        }
+                        Text {
+                            id: stepHeadline
+                            x: view.tokens.space3
+                            anchors.top: stepLine.bottom
+                            anchors.topMargin: view.tokens.space2
+                            width: parent.width - bigEmblem.width - 3 * view.tokens.space5
+                            text: i18n("Checking %1…", tile.modelData.name)
+                            color: view.tokens.white
+                            wrapMode: Text.Wrap
+                            maximumLineCount: 2
+                            elide: Text.ElideRight
+                            font.family: view.tokens.fontFamily
+                            font.pixelSize: view.tokens.typeHeroTitle
+                            font.weight: view.tokens.weightBold
+                        }
+                        Column {
+                            x: view.tokens.space3
+                            anchors.top: stepHeadline.bottom
+                            anchors.topMargin: view.tokens.space5
+                            spacing: view.tokens.space2
+                            Repeater {
+                                model: tile.modelData.items
+                                delegate: Rectangle {
+                                    required property string modelData
+                                    width: 260
+                                    height: 32
+                                    radius: view.tokens.radiusRow
+                                    color: view.tokens.chipFill
+                                    border.color: view.tokens.chipBorder
+                                    Kit.StatusDot {
+                                        x: view.tokens.space3
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        tokens: view.tokens
+                                        status: "connecting"
+                                        pulse: true
+                                        live: view.live && tile.active
+                                    }
+                                    Line {
+                                        x: view.tokens.space6
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        width: parent.width - x - view.tokens.space3
+                                        text: parent.modelData
+                                        elide: Text.ElideRight
+                                        wrapMode: Text.NoWrap
+                                    }
+                                }
+                            }
+                        }
+                        Image {
+                            id: bigEmblem
+                            anchors.right: parent.right
+                            anchors.rightMargin: view.tokens.space5
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: Math.min(parent.height * 0.62, 180)
+                            height: width
+                            sourceSize: Qt.size(360, 360)
+                            source: view.img(tile.modelData.emblem)
+                            smooth: true
+                        }
+                    }
+                }
+            }
+
+            // The action bar: what happened after a change, and the round button.
+            Message {
+                x: view.tokens.gutter
+                y: home.actionTop + (128 - height) / 2
+                width: home.gridWidth / 2 - 80
+            }
+            Kit.RoundAction {
+                x: (home.width - width) / 2
+                y: home.actionTop + (128 - height) / 2
+                tokens: view.tokens
+                live: view.live && visible
+                activeFocusOnTab: true
+                mode: view.phase === "running" ? "connecting" : view.phase === "done" ? "connected" : "idle"
+                progress: view.phase === "running" ? (view.step + 0.5) / view.checks.length : view.phase === "done" ? 1 : 0
+                text: view.phase === "running" ? i18n("Stop") : view.phase === "done" ? i18n("Check again") : i18n("Check")
+                Keys.onReturnPressed: clicked()
+                Keys.onEnterPressed: clicked()
+                onClicked: {
+                    if (view.phase === "running") view.stopCheckUp();
+                    else view.checkUp();
+                }
+            }
+
+            // The details of one check, over Home: what was found, why it matters, its fix.
+            Item {
+                id: detailSheet
+                readonly property var shown: view.detail >= 0 ? view.results[view.detail] : view.result("unknown", "", "")
+                readonly property int which: Math.max(0, view.detail)
                 anchors.fill: parent
-                anchors.topMargin: view.gu * 1.4
-                anchors.bottomMargin: view.gu
-                spacing: view.gu * 0.55
+                z: 2
+                visible: opacity > 0
+                opacity: view.detail >= 0 ? 1 : 0
+                onOpacityChanged: if (opacity === 1) closeButton.forceActiveFocus()
+                Behavior on opacity { NumberAnimation { duration: view.tokens.durationFade; easing.type: Easing.OutCubic } }
                 Rectangle {
-                    Layout.alignment: Qt.AlignHCenter
-                    Layout.bottomMargin: view.gu * 0.9
-                    Layout.preferredWidth: view.gu * 2.6
-                    Layout.preferredHeight: Layout.preferredWidth
-                    radius: view.gu * 0.8
-                    gradient: Gradient {
-                        GradientStop { position: 0; color: Qt.lighter(Kirigami.Theme.highlightColor, 1.25) }
-                        GradientStop { position: 1; color: Qt.darker(Kirigami.Theme.highlightColor, 1.2) }
-                    }
-                    Kirigami.Icon {
-                        anchors.centerIn: parent
-                        width: Kirigami.Units.iconSizes.smallMedium
-                        height: width
-                        source: "novrin-shield-symbolic"
-                        isMask: true
-                        color: Kirigami.Theme.highlightedTextColor
-                    }
+                    anchors.fill: parent
+                    color: view.tokens.scrim
+                    MouseArea { anchors.fill: parent; onClicked: view.detail = -1 }
                 }
-                Repeater {
-                    model: view.pages
-                    delegate: Kit.SidebarButton {
-                        required property var modelData
-                        required property int index
-                        Layout.alignment: Qt.AlignHCenter
-                        iconName: modelData.icon
-                        text: modelData.title
-                        checked: view.page === index
-                        onClicked: view.page = index
+                Item {
+                    id: panel
+                    width: 480
+                    height: sheetBody.implicitHeight + 68 + view.tokens.space5
+                    anchors.centerIn: parent
+                    MouseArea { anchors.fill: parent }  // clicks on the panel stay on it
+                    Kit.Fill {
+                        anchors.fill: parent
+                        radius: view.tokens.radiusSheet
+                        angle: 165
+                        colors: view.tokens.heroOff
+                        glow: view.tokens.heroOffGlow
+                        glowX: 0.1
+                        glowY: 0
+                        glowRadius: 0.8
                     }
-                }
-                Item { Layout.fillHeight: true }
-                PC3.BusyIndicator {
-                    Layout.alignment: Qt.AlignHCenter
-                    Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
-                    Layout.preferredHeight: Layout.preferredWidth
-                    running: visible
-                    visible: view.busy
-                }
-                Kit.SidebarButton {
-                    Layout.alignment: Qt.AlignHCenter
-                    iconName: "view-refresh"
-                    text: i18n("Refresh")
-                    onClicked: view.store.refreshAll()
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: view.tokens.radiusSheet
+                        color: view.tokens.transparent
+                        border.color: view.tokens.glassBorder
+                    }
+                    Image {
+                        x: view.tokens.space5
+                        y: view.tokens.space5 - 4
+                        width: 36
+                        height: 36
+                        sourceSize: Qt.size(72, 72)
+                        source: view.img(view.checks[detailSheet.which].emblem)
+                    }
+                    Line {
+                        x: view.tokens.space5 + 48
+                        y: view.tokens.space5
+                        width: panel.width - x - view.tokens.space5 - 40
+                        text: view.checks[detailSheet.which].name
+                        font.pixelSize: view.tokens.typeHeadline
+                        font.weight: view.tokens.weightBold
+                        elide: Text.ElideRight
+                        wrapMode: Text.NoWrap
+                    }
+                    T.AbstractButton {
+                        id: closeButton
+                        x: panel.width - view.tokens.space4 - width
+                        y: view.tokens.space4
+                        width: 36
+                        height: 36
+                        hoverEnabled: true
+                        activeFocusOnTab: true
+                        Accessible.role: Accessible.Button
+                        Accessible.name: i18n("Close")
+                        Keys.onReturnPressed: closeButton.clicked()
+                        Keys.onEnterPressed: closeButton.clicked()
+                        onClicked: view.detail = -1
+                        background: Rectangle {
+                            radius: view.tokens.radiusButton
+                            color: closeButton.hovered ? view.tokens.chipFill : view.tokens.transparent
+                            border.width: closeButton.visualFocus ? 2 : 0
+                            border.color: view.tokens.focusRing
+                        }
+                        contentItem: Item {
+                            Kirigami.Icon {
+                                anchors.centerIn: parent
+                                width: 18
+                                height: 18
+                                source: "window-close"
+                                isMask: true
+                                color: view.tokens.textSecondary
+                            }
+                        }
+                    }
+                    Column {
+                        id: sheetBody
+                        x: view.tokens.space5
+                        y: 68
+                        width: panel.width - 2 * view.tokens.space5
+                        spacing: view.tokens.space3
+                        Row {
+                            spacing: view.tokens.space2
+                            Kit.StatusDot {
+                                anchors.verticalCenter: parent.verticalCenter
+                                tokens: view.tokens
+                                status: detailSheet.shown.kind
+                            }
+                            Line {
+                                text: detailSheet.shown.line
+                                font.weight: view.tokens.weightSemi
+                            }
+                        }
+                        Line {
+                            text: i18n("What was found")
+                            color: view.tokens.overline
+                            font.pixelSize: view.tokens.typeOverline
+                            font.weight: view.tokens.weightBold
+                        }
+                        Line {
+                            width: parent.width
+                            text: detailSheet.shown.found
+                            color: view.tokens.textSecondary
+                        }
+                        Line {
+                            text: i18n("Why it matters")
+                            color: view.tokens.overline
+                            font.pixelSize: view.tokens.typeOverline
+                            font.weight: view.tokens.weightBold
+                        }
+                        Line {
+                            width: parent.width
+                            text: view.why[detailSheet.which]
+                            color: view.tokens.textSecondary
+                        }
+                        PillButton {
+                            visible: detailSheet.shown.fix !== ""
+                            primary: true
+                            text: detailSheet.shown.label
+                            enabled: !view.busy
+                            onClicked: view.fix(detailSheet.shown)
+                        }
+                    }
                 }
             }
         }
 
-        ColumnLayout {
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            spacing: 0
-            Message {
-                Layout.leftMargin: view.pad
-                Layout.rightMargin: view.pad
-                Layout.topMargin: view.gu
-            }
-            StackLayout {
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                currentIndex: view.page
-
-                // --- Overview -------------------------------------------------------------
-                Page {
-                    title: i18n("Overview")
-                    subtitle: view.store.score >= 0 ? view.statusDetail() : i18n("Your protection at a glance.")
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: view.gu
-                        Kit.StatTile {
-                            Layout.fillWidth: true
-                            Layout.preferredWidth: 1
-                            Layout.fillHeight: true
-                            iconName: "security-high"
-                            accent: view.store.quarantine.length > 0 ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.positiveTextColor
-                            label: i18n("Protection")
-                            value: view.protectionValue()
-                            subtitle: view.protectionNote()
-                        }
-                        Kit.StatTile {
-                            Layout.fillWidth: true
-                            Layout.preferredWidth: 1
-                            Layout.fillHeight: true
-                            iconName: "network-connect"
-                            accent: Kirigami.Theme.highlightColor
-                            label: i18n("Network")
-                            value: view.firewallName()
-                            subtitle: view.dnsNote()
-                        }
-                        Kit.StatTile {
-                            Layout.fillWidth: true
-                            Layout.preferredWidth: 1
-                            Layout.fillHeight: true
-                            iconName: "speedometer"
-                            accent: view.store.score < 0 ? Kirigami.Theme.visitedLinkColor : view.store.scoreColor(view.store.score)
-                            label: i18n("Score")
-                            value: view.store.score < 0 ? "—" : view.store.score
-                            suffix: view.store.score < 0 ? "" : i18n("/ 100")
-                            subtitle: view.store.score < 0 ? (view.store.scoreRead ? i18n("Not available") : i18n("Checking…"))
-                                : view.failing.length === 0 ? i18n("All checks pass")
-                                : i18np("%1 to improve", "%1 to improve", view.failing.length)
-                            ScoreRing { size: view.gu * 2.6; showValue: false }
-                        }
-                    }
-                    // The hero: the quick scan, with its live state and last result.
-                    Kit.GlassCard {
-                        Layout.fillWidth: true
-                        implicitHeight: heroRow.implicitHeight + 2 * padding
-                        wash: dark ? 0.26 : 0.18
-                        RowLayout {
-                            id: heroRow
-                            anchors.fill: parent
-                            anchors.margins: parent.padding
-                            anchors.leftMargin: parent.padding * 1.5
-                            spacing: view.gu * 1.5
-                            ColumnLayout {
-                                Layout.fillWidth: true
-                                Layout.alignment: Qt.AlignVCenter
-                                spacing: Kirigami.Units.smallSpacing * 2
-                                PC3.Label {
-                                    text: i18n("Smart Scan")
-                                    color: Kirigami.Theme.highlightColor
-                                    font.capitalization: Font.AllUppercase
-                                    font.letterSpacing: 1
-                                    font.weight: Font.Bold
-                                    font.pixelSize: Math.round(view.gu * 0.72)
-                                }
-                                PC3.Label {
-                                    Layout.fillWidth: true
-                                    text: view.store.scanning !== "" ? i18n("Looking for threats…") : i18n("Check this computer for threats")
-                                    font.pixelSize: Math.round(view.gu * 1.55)
-                                    font.weight: Font.Bold
-                                    wrapMode: Text.Wrap
-                                }
-                                PC3.Label {
-                                    Layout.fillWidth: true
-                                    text: view.store.scanning !== "" ? i18n("Scanning… you can keep working.") : view.lastScanText()
-                                    wrapMode: Text.Wrap
-                                }
-                                Note {
-                                    text: view.definitionsText()
-                                }
-                            }
-                            Kit.HeroButton {
-                                Layout.alignment: Qt.AlignVCenter
-                                text: view.store.scanning !== "" ? i18n("Scanning") : i18n("Scan")
-                                busy: view.store.scanning !== ""
-                                enabled: view.store.scanning === ""
-                                onClicked: view.store.scan("quick")
-                            }
-                        }
-                    }
-                    // The failing checks of the score, each with its fix.
-                    Card {
-                        RowLayout {
-                            Layout.fillWidth: true
-                            CardTitle { text: i18n("Recommendations") }
-                            PC3.Label {
-                                visible: view.failing.length > 0
-                                text: view.failing.length
-                                color: view.dimText
-                                font.weight: Font.Bold
-                            }
-                        }
-                        EmptyState {
-                            visible: view.failing.length === 0
-                            iconName: view.store.score >= 0 ? "checkmark" : "dialog-information"
-                            text: view.store.score >= 0 ? i18n("Everything is protected.")
-                                : view.store.scoreRead ? i18n("The security checks are not available right now.")
-                                : i18n("Checking your security…")
-                        }
-                        Repeater {
-                            model: view.failing
-                            delegate: RowLayout {
-                                required property var modelData
-                                Layout.fillWidth: true
-                                spacing: Kirigami.Units.largeSpacing
-                                Rectangle {
-                                    Layout.preferredWidth: Kirigami.Units.smallSpacing * 2
-                                    Layout.preferredHeight: Layout.preferredWidth
-                                    radius: width / 2
-                                    color: Kirigami.Theme.neutralTextColor
-                                }
-                                PC3.Label {
-                                    Layout.fillWidth: true
-                                    text: modelData.text
-                                    wrapMode: Text.Wrap
-                                }
-                                PC3.Button {
-                                    visible: modelData.fix !== ""
-                                    text: modelData.label || ""
-                                    enabled: !view.busy
-                                    onClicked: view.fix(modelData)
-                                }
-                            }
+        // --- Settings: the pages for scans, the firewall, encrypted DNS and USB devices -----
+        Item {
+            x: rail.width
+            width: parent.width - rail.width
+            height: parent.height
+            visible: view.page > 0
+            ColumnLayout {
+                anchors.fill: parent
+                spacing: 0
+                Row {
+                    Layout.leftMargin: view.pad
+                    Layout.topMargin: view.tokens.space5
+                    spacing: view.tokens.space2
+                    Repeater {
+                        model: view.pages
+                        delegate: PillButton {
+                            required property var modelData
+                            required property int index
+                            text: modelData.title
+                            primary: view.page === index + 1
+                            onClicked: view.page = index + 1
                         }
                     }
                 }
+                Message {
+                    Layout.leftMargin: view.pad
+                    Layout.rightMargin: view.pad
+                    Layout.topMargin: view.gu
+                }
+                StackLayout {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    currentIndex: Math.max(0, view.page - 1)
 
                 // --- Virus protection -----------------------------------------------------
                 Page {
@@ -760,7 +1290,7 @@ Item {
 
                 // --- USB protection -------------------------------------------------------
                 Page {
-                    title: i18n("USB protection")
+                    title: i18n("USB devices")
                     subtitle: !view.known(view.store.usb) ? i18n("USB protection status is not available right now.")
                         : i18n("Stops USB devices you have not allowed from working on this computer.")
                     Card {
@@ -827,6 +1357,7 @@ Item {
                 }
             }
         }
+    }
     }
 
     // The only place a quarantined file is deleted: after the person confirms it.

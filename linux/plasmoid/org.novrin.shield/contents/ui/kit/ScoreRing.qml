@@ -29,7 +29,7 @@ Item {
         enabled: !ring.tokens.reducedMotion
         NumberAnimation { duration: ring.tokens.durationRingFirst; easing.type: ring.tokens.easeDecelerate }
     }
-    onScoreChanged: shown = score < 0 ? 0 : target
+    onTargetChanged: shown = score < 0 ? 0 : target  // target, not score: its binding has updated by then
     Component.onCompleted: shown = score < 0 ? 0 : target
     onShownChanged: canvas.requestPaint()
     onTintChanged: canvas.requestPaint()

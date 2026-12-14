@@ -4,7 +4,7 @@
 // Dev only: never packaged, never run by CI. Run it through tools/render/render-shield.sh.
 //
 // Usage: novrin-shield-grab --qml FILE --out FILE.png [--state NAME] [--page N] [--mode window|popup]
-//                        [--size WxH] [--settle MS]
+//                        [--size WxH] [--settle MS] [--call FUNCTION]
 // --state is read by the mock DataSource (stubs/org/kde/plasma/plasma5support) from the arguments.
 // --mode window is plasmawindowed (Application form factor: the app with a sidebar); popup is the
 // tray popup (Horizontal form factor, expanded), sized to its own height when --size gives H=0.
@@ -159,7 +159,8 @@ int main(int argc, char **argv)
                   {"page", "FullView page (0 Overview, 1 Virus protection, 2 Firewall, 3 Encrypted DNS, 4 USB protection)", "n", "0"},
                   {"mode", "window or popup", "mode", "window"},
                   {"size", "WxH (popup: H=0 is its own height)", "size", "1120x680"},
-                  {"settle", "ms to wait before the grab", "ms", "1500"}});
+                  {"settle", "ms to wait before the grab", "ms", "1500"},
+                  {"call", "a FullView function to call once loaded (checkUp)", "name"}});
     p.process(app);
     const QStringList wh = p.value("size").split('x');
     const bool popup = p.value("mode") == "popup";
@@ -194,6 +195,8 @@ int main(int argc, char **argv)
         return 1;
     }
     root->fullItem()->setProperty("page", p.value("page").toInt());
+    if (p.isSet("call"))  // e.g. checkUp: start the check-up, as the Check button does
+        QMetaObject::invokeMethod(root->fullItem(), qPrintable(p.value("call")));
     if (popup) {
         root->setProperty("expanded", true);  // the popup opening: refreshAll()
         // Under the popup, the colour scheme's window background (no Plasma dialog frame or blur).

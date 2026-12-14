@@ -138,29 +138,56 @@ result "wording: plain labels (no USBGuard in what the person reads)" $?
 grep -qF "Some VPNs' own DNS may stop resolving names." "${UI}/FullView.qml"
 result "wording: strict DNS warns that some VPNs' own DNS may stop resolving" $?
 # The Novrin look's fixed palette lives in one place, the kit's design tokens (kit/Tokens.qml).
-! grep -nE '#[0-9a-fA-F]{3,8}\b|Qt\.(rgba?|hsla?|hsva?)\(|color:\s*"' "${UI}"/*.qml $(ls "${UI}"/kit/*.qml | grep -v '/Tokens\.qml$')
+kit_qml=()
+for f in "${UI}"/kit/*.qml; do [[ "${f}" == */Tokens.qml ]] || kit_qml+=("${f}"); done
+! grep -nE '#[0-9a-fA-F]{3,8}\b|Qt\.(rgba?|hsla?|hsva?)\(|color:\s*"' "${UI}"/*.qml "${kit_qml[@]}"
 result "colours: no hard-coded colour literals (the view and its kit) outside the kit's Tokens.qml" $?
 
-# Banned words (case-insensitive, whole words, comments included) in the widget's QML. The one
-# exemption is the proper name Secure Boot, which the score's secure_boot check reports.
-# STEP2_PENDING: main.qml and FullView.qml still carry the old wording until the step-2 rewrite of
-# the view; that rewrite empties this list.
-STEP2_PENDING=(main.qml FullView.qml)
+# Banned words (case-insensitive, whole words) in what the person reads and in comments: the
+# widget's QML string literals and comments. Code is not checked, so property access on parsed CLI
+# data (entry.threat, usb.protection) stays allowed. The one exemption is the proper name Secure
+# Boot, which the score's secure_boot check reports.
+# STEP2_PENDING: FullView.qml still carries the old wording until the step-2 rewrite of the view;
+# that rewrite empties this list.
+STEP2_PENDING=(FullView.qml)
 python3 - "${UI}" "${STEP2_PENDING[@]}" <<'PY2'
 import pathlib, re, sys
 ui = pathlib.Path(sys.argv[1]); pending = set(sys.argv[2:])
 BANNED = re.compile(r"\b(virus|malware|threats?|protected|protection|safe|secure|anonymous)\b", re.I)
+def texts(line):
+    """The string literals and the comment of one line of QML/JS (regex literals skipped)."""
+    out, i, n, prev = [], 0, len(line), ""
+    while i < n:
+        c = line[i]
+        if c in "\"'`":
+            j, buf = i + 1, []
+            while j < n and line[j] != c:
+                if line[j] == "\\": j += 1
+                if j < n: buf.append(line[j])
+                j += 1
+            out.append("".join(buf)); i = j + 1; prev = c; continue
+        if line.startswith("//", i) or line.startswith("/*", i) or line.startswith("*", i) and not line[:i].strip():
+            out.append(line[i:]); break
+        if c == "/" and prev in "(,=:[!&|?{};+":  # a regex literal: skip to its closing slash
+            j = i + 1
+            while j < n and line[j] != "/":
+                j += 2 if line[j] == "\\" else 1
+            i = j + 1; prev = "/"; continue
+        if not c.isspace(): prev = c
+        i += 1
+    return out
 bad = []
 for f in sorted(ui.rglob("*.qml")):
     rel = str(f.relative_to(ui))
     if rel in pending: print(f"    skip {rel} (pending the step-2 rewrite)"); continue
     for n, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
-        for m in BANNED.finditer(line.replace("Secure Boot", "")):
-            bad.append(f"{rel}:{n}: {m.group(0)}")
+        for t in texts(line):
+            for m in BANNED.finditer(t.replace("Secure Boot", "")):
+                bad.append(f"{rel}:{n}: {m.group(0)}")
 for b in bad: print("   ", b)
 sys.exit(1 if bad else 0)
 PY2
-result "wording: no banned words (virus, malware, threat(s), protected, protection, safe, secure, anonymous) in the QML" $?
+result "wording: no banned words (virus, malware, threat(s), protected, protection, safe, secure, anonymous) in the QML's text and comments" $?
 
 # The app kit (contents/ui/kit): its parts are there and FullView uses it.
 KIT_FILES=(Backdrop ChoiceCard GlassCard HeroButton SectionHeader SidebarButton StatTile

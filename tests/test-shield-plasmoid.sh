@@ -137,11 +137,34 @@ grep -q 'text: i18n("Blocks unknown USB devices")' "${UI}/FullView.qml" && ! gre
 result "wording: plain labels (no USBGuard in what the person reads)" $?
 grep -qF "Some VPNs' own DNS may stop resolving names." "${UI}/FullView.qml"
 result "wording: strict DNS warns that some VPNs' own DNS may stop resolving" $?
-! grep -nE '#[0-9a-fA-F]{3,8}\b|Qt\.(rgba?|hsla?|hsva?)\(|color:\s*"' "${UI}"/*.qml "${UI}"/kit/*.qml
-result "colours: no hard-coded colour literals (the view and its kit)" $?
+# The Novrin look's fixed palette lives in one place, the kit's design tokens (kit/Tokens.qml).
+! grep -nE '#[0-9a-fA-F]{3,8}\b|Qt\.(rgba?|hsla?|hsva?)\(|color:\s*"' "${UI}"/*.qml $(ls "${UI}"/kit/*.qml | grep -v '/Tokens\.qml$')
+result "colours: no hard-coded colour literals (the view and its kit) outside the kit's Tokens.qml" $?
+
+# Banned words (case-insensitive, whole words, comments included) in the widget's QML. The one
+# exemption is the proper name Secure Boot, which the score's secure_boot check reports.
+# STEP2_PENDING: main.qml and FullView.qml still carry the old wording until the step-2 rewrite of
+# the view; that rewrite empties this list.
+STEP2_PENDING=(main.qml FullView.qml)
+python3 - "${UI}" "${STEP2_PENDING[@]}" <<'PY2'
+import pathlib, re, sys
+ui = pathlib.Path(sys.argv[1]); pending = set(sys.argv[2:])
+BANNED = re.compile(r"\b(virus|malware|threats?|protected|protection|safe|secure|anonymous)\b", re.I)
+bad = []
+for f in sorted(ui.rglob("*.qml")):
+    rel = str(f.relative_to(ui))
+    if rel in pending: print(f"    skip {rel} (pending the step-2 rewrite)"); continue
+    for n, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
+        for m in BANNED.finditer(line.replace("Secure Boot", "")):
+            bad.append(f"{rel}:{n}: {m.group(0)}")
+for b in bad: print("   ", b)
+sys.exit(1 if bad else 0)
+PY2
+result "wording: no banned words (virus, malware, threat(s), protected, protection, safe, secure, anonymous) in the QML" $?
 
 # The app kit (contents/ui/kit): its parts are there and FullView uses it.
-KIT_FILES=(Backdrop ChoiceCard GlassCard HeroButton SectionHeader SidebarButton StatTile)
+KIT_FILES=(Backdrop ChoiceCard GlassCard HeroButton SectionHeader SidebarButton StatTile
+           Fill GlassTile HeroCard NovrinBackdrop NovrinSwitch RoundAction ScoreRing StatusDot Tokens)
 ok=0
 for f in "${KIT_FILES[@]}"; do test -s "${UI}/kit/${f}.qml" || { echo "    missing kit/${f}.qml"; ok=1; }; done
 grep -qx 'import "kit" as Kit' "${UI}/FullView.qml" || ok=1

@@ -8,9 +8,10 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import org.novrin.shield.facts.DeviceFactsReader
-import org.novrin.shield.ui.NovrinShieldTheme
 import org.novrin.shield.ui.ShieldApp
 import org.novrin.shield.ui.WIFI_NOTICE
+import org.novrin.shield.ui.look.LocalMotion
+import org.novrin.shield.ui.look.NovrinTheme
 import org.novrin.shield.wifi.OpenWifiNotice
 
 class MainActivity : ComponentActivity() {
@@ -28,12 +29,16 @@ class MainActivity : ComponentActivity() {
         // A force stop drops the notice's registration; opening the app re-arms it.
         OpenWifiNotice.rearm(applicationContext)
         val reader = DeviceFactsReader(applicationContext)
-        // The last report survives a rotation or other configuration change; Re-check stays manual.
-        if (checkup.report == null) checkup.run(reader)
         val initialSelection = intent.getStringExtra(EXTRA_SHOW)
         setContent {
-            NovrinShieldTheme {
-                ShieldApp(checkup.report, checkup.checking, onRecheck = { checkup.run(reader) }, initialSelection = initialSelection)
+            NovrinTheme {
+                val motion = LocalMotion.current
+                ShieldApp(
+                    checkup.state,
+                    onCheck = { checkup.run(reader, motion) },
+                    onStop = checkup::stop,
+                    initialSelection = initialSelection,
+                )
             }
         }
     }

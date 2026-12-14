@@ -1,9 +1,9 @@
 package org.novrin.shield.ui
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.clickable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -14,305 +14,388 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.novrin.shield.R
+import org.novrin.shield.checkup.Band
 import org.novrin.shield.checkup.CheckId
 import org.novrin.shield.checkup.CheckResult
-import org.novrin.shield.checkup.Detail
 import org.novrin.shield.checkup.Report
 import org.novrin.shield.checkup.Status
-import org.novrin.shield.intents.openAppDetails
-import org.novrin.shield.intents.openSettings
+import org.novrin.shield.ui.look.ActionMode
+import org.novrin.shield.ui.look.DotStatus
+import org.novrin.shield.ui.look.EllipseRadial
+import org.novrin.shield.ui.look.Emblem
+import org.novrin.shield.ui.look.GlassCard
+import org.novrin.shield.ui.look.NovrinColors
+import org.novrin.shield.ui.look.NovrinRadii
+import org.novrin.shield.ui.look.NovrinScaffold
+import org.novrin.shield.ui.look.NovrinSpace
+import org.novrin.shield.ui.look.NovrinType
+import org.novrin.shield.ui.look.RoundActionButton
+import org.novrin.shield.ui.look.ScoreRing
+import org.novrin.shield.ui.look.ShieldEmblem
+import org.novrin.shield.ui.look.StatusDot
+import org.novrin.shield.ui.look.cssLinear
+import org.novrin.shield.ui.look.loopingFloat
+import org.novrin.shield.ui.look.scoreColor
 
-/** The selection key of the open Wi-Fi notice's page (checks use their CheckId name). */
+/** The selection key of the open Wi-Fi notice (it opens the settings sheet; checks use their CheckId name). */
 const val WIFI_NOTICE = "wifi_notice"
 
-/** Material's expanded width class starts at 840dp: list and detail side by side from there. */
+/** Material's expanded width class starts at 840dp: rows and detail side by side from there. */
 private val EXPANDED_WIDTH = 840.dp
 
+/** The app with Android's state: the Wi-Fi notice and its notification permission flow. */
+@Composable
+fun ShieldApp(state: RunState, onCheck: () -> Unit, onStop: () -> Unit, initialSelection: String?) {
+    val wifi = rememberWifiNoticeState()
+    val setting = WifiSetting(wifi.on, wifi.notificationsOff, wifi.supported, wifi::toggle, wifi::openNotificationSettings)
+    ShieldScreen(state, setting, onCheck, onStop, initialSelection)
+}
+
 /**
- * The app: the score and the checks, and a check's detail. Compact widths show one at a time
- * (back returns to the list); expanded widths (tablets, unfolded phones) show both side by side.
+ * Idle (hero), running (one row per check, the active one a 280 dp card) or done (summary and rows).
+ * A row opens its detail in a bottom sheet, or beside the rows from [EXPANDED_WIDTH]; the gear opens
+ * the settings sheet. While a sheet is open the screen behind it is hidden from TalkBack.
  */
 @Composable
-fun ShieldApp(report: Report?, checking: Boolean, onRecheck: () -> Unit, initialSelection: String?) {
-    var selected by rememberSaveable { mutableStateOf(initialSelection) }
-    val wifi = rememberWifiNoticeState()
-    Scaffold { padding ->
-        BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
-            if (maxWidth >= EXPANDED_WIDTH) {
-                Row(Modifier.fillMaxSize()) {
-                    ListPane(report, checking, onRecheck, wifi, selected, { selected = it }, Modifier.weight(0.42f).fillMaxHeight())
-                    VerticalDivider()
-                    Box(Modifier.weight(0.58f).fillMaxHeight()) {
-                        if (selected == null) {
-                            Text(stringResource(R.string.choose_check), Modifier.padding(24.dp), style = MaterialTheme.typography.bodyLarge)
+fun ShieldScreen(state: RunState, wifi: WifiSetting, onCheck: () -> Unit, onStop: () -> Unit, initialSelection: String? = null) {
+    var selected by rememberSaveable { mutableStateOf(initialSelection?.takeIf { it != WIFI_NOTICE }) }
+    var settingsOpen by rememberSaveable { mutableStateOf(initialSelection == WIFI_NOTICE) }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val wide = maxWidth >= EXPANDED_WIDTH
+        val result = state.report?.results?.find { it.id.name == selected }?.takeIf { !state.running }
+        val detailSheet = !wide && result != null
+        val behind = if (detailSheet || settingsOpen) Modifier.clearAndSetSemantics {} else Modifier
+        NovrinScaffold(
+            behind,
+            topBar = { AppBar(onSettings = { settingsOpen = true }) },
+            bottomBar = { ActionBar(state, onCheck, onStop) },
+        ) {
+            val body = Modifier.fillMaxSize().padding(horizontal = NovrinSpace.Gutter).padding(top = 8.dp)
+            if (wide) {
+                Row(body, horizontalArrangement = Arrangement.spacedBy(NovrinSpace.S16)) {
+                    Body(state, selected, { selected = it }, Modifier.weight(.46f).fillMaxHeight())
+                    GlassCard(Modifier.weight(.54f).fillMaxHeight(), radius = NovrinRadii.Summary, contentPadding = PaddingValues(20.dp)) {
+                        if (result != null) {
+                            Column(Modifier.verticalScroll(rememberScrollState())) { DetailContent(result, onClose = null) }
                         } else {
-                            DetailPane(selected!!, report, wifi, onBack = null)
+                            Text(stringResource(R.string.choose_check), style = NovrinType.Body.copy(color = NovrinColors.Text2))
                         }
                     }
                 }
-            } else if (selected == null) {
-                ListPane(report, checking, onRecheck, wifi, null, { selected = it }, Modifier.fillMaxSize())
             } else {
-                BackHandler { selected = null }
-                DetailPane(selected!!, report, wifi, onBack = { selected = null })
+                Body(state, null, { selected = it }, body)
             }
+        }
+        val sheetTitle = stringResource(result?.id?.let(::titleRes) ?: R.string.app_name)
+        Sheet(detailSheet, sheetTitle, onDismiss = { selected = null }) {
+            if (result != null) DetailContent(result, onClose = { selected = null })
+        }
+        Sheet(settingsOpen, stringResource(R.string.settings_heading), onDismiss = { settingsOpen = false }) {
+            SettingsContent(wifi, onClose = { settingsOpen = false })
         }
     }
 }
 
 @Composable
-private fun ListPane(
-    report: Report?,
-    checking: Boolean,
-    onRecheck: () -> Unit,
-    wifi: WifiNoticeState,
-    selected: String?,
-    onSelect: (String) -> Unit,
-    modifier: Modifier,
-) {
-    LazyColumn(modifier, contentPadding = PaddingValues(bottom = 24.dp)) {
-        item { ScoreHeader(report, checking, onRecheck) }
-        if (report != null) {
-            items(report.results, key = { it.id.name }) { r ->
-                CheckRow(r, selected == r.id.name) { onSelect(r.id.name) }
-            }
-        }
-        item {
-            SectionHeading(stringResource(R.string.settings_heading))
-            WifiNoticeSwitch(wifi, selected == WIFI_NOTICE, onOpen = { onSelect(WIFI_NOTICE) })
-        }
+private fun Body(state: RunState, selected: String?, onSelect: (String) -> Unit, modifier: Modifier) {
+    val report = state.report
+    when {
+        state.running -> RunningRows(state, modifier)
+        report != null -> DoneRows(report, selected, onSelect, modifier)
+        else -> Hero(modifier)
     }
 }
 
 @Composable
-private fun ScoreHeader(report: Report?, checking: Boolean, onRecheck: () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(stringResource(R.string.score_label), style = MaterialTheme.typography.titleMedium)
-        val score = report?.score
+private fun AppBar(onSettings: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = NovrinSpace.Gutter, end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Emblem(ShieldEmblem.App, size = 28.dp)
+        Spacer(Modifier.width(10.dp))
+        Text(stringResource(R.string.app_name), Modifier.weight(1f).semantics { heading() }, style = NovrinType.AppBar)
+        IconButton(stringResource(R.string.settings_open), onSettings) { Gear(Modifier.size(18.dp)) }
+    }
+}
+
+@Composable
+private fun ActionBar(state: RunState, onCheck: () -> Unit, onStop: () -> Unit) {
+    Box(Modifier.fillMaxWidth().height(140.dp), contentAlignment = Alignment.Center) {
         when {
-            score == null -> Text(stringResource(R.string.checking), style = MaterialTheme.typography.bodyLarge)
-            score.value == null || score.band == null -> Text(stringResource(R.string.score_none), style = MaterialTheme.typography.bodyLarge)
-            else -> {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(score.value.toString(), style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.SemiBold, color = bandColor(score.band))
-                    Column {
-                        Text(stringResource(R.string.score_out_of), style = MaterialTheme.typography.bodyMedium)
-                        Text(stringResource(bandRes(score.band)), style = MaterialTheme.typography.titleMedium, color = bandColor(score.band))
-                    }
-                }
-                Text(summaryLine(score), style = MaterialTheme.typography.bodyLarge)
+            state.running -> {
+                val done = state.finished.size + if (state.activeResolved) 1 else 0
+                RoundActionButton(stringResource(R.string.action_stop), ActionMode.Running, onStop, progress = done / CheckId.entries.size.toFloat())
             }
-        }
-        OutlinedButton(onClick = onRecheck, enabled = !checking) {
-            Text(stringResource(if (checking) R.string.checking else R.string.recheck))
-        }
-    }
-    HorizontalDivider()
-}
-
-@Composable
-private fun CheckRow(r: CheckResult, selected: Boolean, onClick: () -> Unit) {
-    ListItem(
-        headlineContent = { Text(stringResource(titleRes(r.id))) },
-        supportingContent = { Text(checkLine(r), maxLines = 1) },
-        trailingContent = { StatusChip(r.status) },
-        colors = if (selected) ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.secondaryContainer) else ListItemDefaults.colors(),
-        modifier = Modifier.clickable(onClick = onClick),
-    )
-}
-
-@Composable
-private fun StatusChip(status: Status) {
-    val color = statusColor(status)
-    Surface(shape = RoundedCornerShape(8.dp), color = color.copy(alpha = 0.14f), contentColor = color) {
-        Text(stringResource(statusRes(status)), Modifier.padding(horizontal = 10.dp, vertical = 4.dp), style = MaterialTheme.typography.labelMedium)
-    }
-}
-
-@Composable
-private fun SectionHeading(text: String) {
-    Text(
-        text,
-        Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 4.dp),
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
-    )
-}
-
-@Composable
-private fun WifiNoticeSwitch(wifi: WifiNoticeState, selected: Boolean, onOpen: (() -> Unit)?) {
-    ListItem(
-        headlineContent = { Text(stringResource(R.string.wifi_title)) },
-        supportingContent = {
-            Column {
-                Text(stringResource(if (wifi.supported) R.string.wifi_summary else R.string.wifi_old_android))
-                if (wifi.notificationsOff) {
-                    Text(stringResource(R.string.wifi_denied), color = statusColor(Status.ATTENTION))
-                    TextButton(onClick = wifi::openNotificationSettings, contentPadding = PaddingValues(0.dp)) {
-                        Text(stringResource(R.string.wifi_open_notification_settings))
-                    }
-                }
-                if (onOpen != null) {
-                    TextButton(onClick = onOpen, contentPadding = PaddingValues(0.dp)) { Text(stringResource(R.string.wifi_learn_more)) }
-                }
-            }
-        },
-        trailingContent = { Switch(checked = wifi.on, onCheckedChange = wifi::toggle, enabled = wifi.supported || wifi.on) },
-        colors = if (selected) ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.secondaryContainer) else ListItemDefaults.colors(),
-    )
-}
-
-@Composable
-private fun DetailPane(selection: String, report: Report?, wifi: WifiNoticeState, onBack: (() -> Unit)?) {
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
-        if (onBack != null) {
-            item {
-                IconButton(onClick = onBack, modifier = Modifier.padding(4.dp)) {
-                    Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = stringResource(R.string.back))
-                }
-            }
-        }
-        if (selection == WIFI_NOTICE) {
-            wifiNoticeDetail(wifi)
-            return@LazyColumn
-        }
-        val result = report?.results?.find { it.id.name == selection }
-        if (result == null) {
-            item { Paragraph(stringResource(R.string.checking)) }
-        } else {
-            checkDetail(result)
+            state.report != null -> RoundActionButton(stringResource(R.string.action_check_again), ActionMode.Done, onCheck)
+            else -> RoundActionButton(stringResource(R.string.action_check), ActionMode.Idle, onCheck)
         }
     }
 }
 
-private fun LazyListScope.wifiNoticeDetail(wifi: WifiNoticeState) {
-    item { Title(stringResource(R.string.wifi_title)) }
-    item { WifiNoticeSwitch(wifi, selected = false, onOpen = null) }
-    item { Paragraph(stringResource(R.string.wifi_why)) }
-    item { Paragraph(stringResource(R.string.wifi_limits)) }
+@Composable
+private fun Hero(modifier: Modifier) {
+    Column(
+        modifier.verticalScroll(rememberScrollState()),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Box(Modifier.size(220.dp), contentAlignment = Alignment.Center) {
+            OrbitRings(Modifier.size(180.dp))
+            val float by loopingFloat(-4f, 4f, 6000, rest = 0f)
+            Emblem(ShieldEmblem.App, Modifier.graphicsLayer { translationY = float * density }, size = 168.dp)
+        }
+        Text(stringResource(R.string.hero_title), Modifier.semantics { heading() }, style = NovrinType.Hero)
+        Spacer(Modifier.height(8.dp))
+        Text(
+            stringResource(R.string.hero_line),
+            Modifier.widthIn(max = 300.dp),
+            style = NovrinType.Body.copy(fontSize = NovrinType.Body.fontSize * 1.07f, color = NovrinColors.Text2),
+            textAlign = TextAlign.Center,
+        )
+    }
 }
 
-private fun LazyListScope.checkDetail(r: CheckResult) {
-    item {
-        Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(titleRes(r.id)), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.headlineSmall)
-            StatusChip(r.status)
-            Text(checkLine(r), style = MaterialTheme.typography.bodyLarge)
-        }
+/** Two rings around the hero emblem, turning once in 70 s (still without motion). */
+@Composable
+private fun OrbitRings(modifier: Modifier) {
+    val turn by loopingFloat(0f, 360f, 70_000, reverse = false, easing = LinearEasing)
+    Canvas(modifier.rotate(turn)) {
+        val dash = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 5.dp.toPx()))
+        drawCircle(Color(0x2EFFFFFF), size.minDimension / 2f, style = Stroke(1.dp.toPx(), pathEffect = dash))
+        drawCircle(Color(0x14FFFFFF), size.minDimension * .4f, style = Stroke(1.dp.toPx()))
     }
-    val details = r.details
-    if (details is Detail.DeveloperSettings) {
-        item {
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                Text(stringResource(R.string.dev_state_options, stringResource(onOffRes(details.developerOptions))))
-                Text(stringResource(R.string.dev_state_adb, stringResource(onOffRes(details.adbEnabled))))
+}
+
+@Composable
+private fun RunningRows(state: RunState, modifier: Modifier) {
+    Column(modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(NovrinSpace.TileGap)) {
+        CheckId.entries.forEachIndexed { i, id ->
+            val finished = state.finished.getOrNull(i)
+            when {
+                i == state.active -> ActiveCard(state, Modifier.fillMaxWidth().height(280.dp))
+                finished != null -> CheckRow(id, finished, Modifier.weight(1f), twoLine = false)
+                else -> CheckRow(id, null, Modifier.weight(1f).alpha(.55f), twoLine = false)
             }
         }
     }
-    item { SubHeading(stringResource(R.string.why_heading)) }
-    item { Paragraph(whyText(r.id)) }
-    item { SubHeading(stringResource(R.string.todo_heading)) }
-    item { Paragraph(stringResource(todoRes(r.id))) }
-    if (r.id == CheckId.PRIVATE_DNS) item { PrivateDnsOffer(details as? Detail.PrivateDnsState) }
-    item {
-        val context = LocalContext.current
-        Button(onClick = { openSettings(context, r.action) }, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-            Text(stringResource(actionRes(r.action)))
+}
+
+/** The check in progress: its palette's gradient, the big emblem floating, the step and its items. */
+@Composable
+private fun ActiveCard(state: RunState, modifier: Modifier) {
+    val r = state.activeResult ?: return
+    val emblem = emblemFor(r.id)
+    val p = emblem.palette
+    val shape = RoundedCornerShape(NovrinRadii.Tile)
+    val float by loopingFloat(-4f, 4f, 3200, rest = 0f)
+    Box(
+        modifier
+            .clip(shape)
+            .background(cssLinear(150f, 0f to p.c2, .55f to lerp(p.c2, p.c3, .45f), 1f to p.c3), shape)
+            .background(EllipseRadial(Offset(.78f, .58f), .8f, .7f, p.c1.copy(alpha = .7f), .62f), shape)
+            .border(1.dp, NovrinColors.SheetBorder, shape)
+            .padding(14.dp),
+    ) {
+        Emblem(emblem, Modifier.align(Alignment.TopEnd).graphicsLayer { translationY = float * density }, size = 108.dp)
+        Column(Modifier.fillMaxSize()) {
+            Text(
+                stringResource(R.string.check_step, state.active + 1, CheckId.entries.size).uppercase(),
+                style = NovrinType.Overline.copy(color = Color(0xFFDCE6FF)),
+            )
+            Spacer(Modifier.height(4.dp))
+            val name = stringResource(titleRes(r.id)).replaceFirstChar { it.lowercase() }
+            Text(stringResource(R.string.checking_name, name), Modifier.widthIn(max = 210.dp), style = NovrinType.TileHeadline)
+            Spacer(Modifier.weight(1f))
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                when {
+                    !state.activeResolved -> ItemLine(DotStatus.Checking, stringResource(titleRes(r.id)))
+                    r.apps.isNotEmpty() -> for (f in r.apps.take(3)) ItemLine(dotFor(r.status), f.app.label)
+                    else -> ItemLine(dotFor(r.status), checkLine(r))
+                }
+            }
         }
     }
-    if (r.apps.isNotEmpty()) {
-        item { SubHeading(stringResource(R.string.apps_heading)) }
-        item { Paragraph(stringResource(R.string.apps_hint)) }
-        items(r.apps, key = { it.app.packageName }) { f ->
-            val context = LocalContext.current
-            val permissions = f.permissions.sortedBy { it.ordinal }.map { stringResource(permissionRes(it)) }
-            ListItem(
-                headlineContent = { Text(f.app.label) },
-                supportingContent = {
-                    Column {
-                        if (permissions.isNotEmpty()) Text(permissions.joinToString(", "))
-                        Text(f.app.packageName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                },
-                modifier = Modifier.clickable { openAppDetails(context, f.app.packageName) },
+}
+
+@Composable
+private fun ItemLine(dot: DotStatus, text: String) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Color(0x1FFFFFFF)).padding(horizontal = 10.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        StatusDot(dot, size = 10.dp)
+        Spacer(Modifier.width(10.dp))
+        Text(text, Modifier.weight(1f), style = NovrinType.Caption.copy(color = NovrinColors.Text), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun DoneRows(report: Report, selected: String?, onSelect: (String) -> Unit, modifier: Modifier) {
+    Column(
+        modifier.verticalScroll(rememberScrollState()).padding(bottom = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(NovrinSpace.TileGap),
+    ) {
+        Summary(report)
+        Spacer(Modifier.height(2.dp))
+        for (r in report.results) {
+            CheckRow(
+                r.id, r, Modifier.fillMaxWidth().heightIn(min = 56.dp), twoLine = true,
+                selected = selected == r.id.name, onClick = { onSelect(r.id.name) },
             )
         }
     }
 }
 
-/** Private DNS: the current mode, Quad9's hostname with a Copy button, and why the app cannot set it. */
 @Composable
-private fun PrivateDnsOffer(state: Detail.PrivateDnsState?) {
-    val context = LocalContext.current
-    val host = stringResource(R.string.dns_quad9_host)
-    val label = stringResource(R.string.dns_quad9_label)
-    var copied by remember { mutableStateOf(false) }
-    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (state != null) Text(stringResource(R.string.dns_current, dnsModeText(state)), style = MaterialTheme.typography.bodyLarge)
-        Card(Modifier.fillMaxWidth()) {
-            Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(label, style = MaterialTheme.typography.labelMedium)
-                    Text(host, style = MaterialTheme.typography.titleMedium, fontFamily = FontFamily.Monospace)
+private fun Summary(report: Report) {
+    val score = report.score
+    GlassCard(Modifier.fillMaxWidth().heightIn(min = 120.dp), radius = NovrinRadii.Summary, contentPadding = PaddingValues(16.dp)) {
+        Row(Modifier.align(Alignment.CenterStart), verticalAlignment = Alignment.CenterVertically) {
+            val value = score.value
+            val band = score.band
+            if (value != null && band != null) {
+                val word = stringResource(bandRes(band))
+                val good = band == Band.GOOD
+                ScoreRing(value, word, size = 80.dp, good = good)
+                Spacer(Modifier.width(16.dp))
+                Column {
+                    Text(stringResource(R.string.done_label), style = NovrinType.TileLabel)
+                    Text(word, style = NovrinType.Grade.copy(color = scoreColor(good)))
+                    SummaryCounts(score.attention, score.unknown)
                 }
-                Spacer(Modifier.width(8.dp))
-                TextButton(onClick = {
-                    context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(label, host))
-                    copied = true
-                }) { Text(stringResource(if (copied) R.string.copied else R.string.copy)) }
+            } else {
+                Column {
+                    Text(stringResource(R.string.done_label), style = NovrinType.TileLabel)
+                    Text(stringResource(R.string.score_none), style = NovrinType.Body)
+                }
             }
         }
-        Text(stringResource(R.string.dns_cannot_set), style = MaterialTheme.typography.bodyMedium)
     }
 }
 
 @Composable
-private fun Title(text: String) {
-    Text(text, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp), style = MaterialTheme.typography.headlineSmall)
+private fun SummaryCounts(attention: Int, unknown: Int) {
+    if (attention > 0) {
+        CountLine(DotStatus.Attention, pluralStringResource(R.plurals.summary_attention, attention, attention))
+    } else {
+        CountLine(DotStatus.Ok, stringResource(R.string.summary_none))
+    }
+    if (unknown > 0) CountLine(DotStatus.Unknown, pluralStringResource(R.plurals.summary_unknown, unknown, unknown))
 }
 
 @Composable
-private fun SubHeading(text: String) {
-    Text(text, Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp), style = MaterialTheme.typography.titleSmall)
+private fun CountLine(dot: DotStatus, text: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        StatusDot(dot, size = 6.dp)
+        Spacer(Modifier.width(8.dp))
+        Text(text, style = NovrinType.Caption.copy(color = NovrinColors.Text2))
+    }
 }
 
+/**
+ * One check's row: emblem, title, its one-line result (or "Waiting") and the dot. Attention rows are
+ * amber-tinted and unknown ones grey (tokens section 1), never red. Done rows put the result under
+ * the title ([twoLine]): Android's result lines are longer than the mockup's.
+ */
 @Composable
-private fun Paragraph(text: String) {
-    Text(text, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodyLarge)
+private fun CheckRow(
+    id: CheckId,
+    r: CheckResult?,
+    modifier: Modifier,
+    twoLine: Boolean,
+    selected: Boolean = false,
+    onClick: (() -> Unit)? = null,
+) {
+    val (tint, border) = when {
+        selected -> Color(0x593554D1) to NovrinColors.Focus
+        r?.status == Status.ATTENTION -> Color(0x4DF59E0B) to Color(0x61FBBF24)
+        r?.status == Status.UNKNOWN -> Color(0x2E94A3B8) to NovrinColors.GlassBorder
+        else -> Color.Transparent to NovrinColors.GlassBorder
+    }
+    val shape = RoundedCornerShape(NovrinRadii.Tile)
+    val title = stringResource(titleRes(id))
+    val line = if (r == null) stringResource(R.string.waiting) else checkLine(r)
+    val dot = if (r == null) DotStatus.Waiting else dotFor(r.status)
+    GlassCard(
+        modifier.fillMaxWidth().clip(shape).background(EllipseRadial(Offset(1f, 0f), .7f, .9f, tint, .7f), shape),
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+        border = border,
+        onClick = onClick,
+    ) {
+        Row(Modifier.align(Alignment.CenterStart), verticalAlignment = Alignment.CenterVertically) {
+            Emblem(emblemFor(id), size = 28.dp, saturation = if (r == null) .45f else 1f)
+            Spacer(Modifier.width(12.dp))
+            if (twoLine) {
+                Column(Modifier.weight(1f)) {
+                    Text(title, style = NovrinType.TileLabel.copy(color = NovrinColors.Text))
+                    Text(line, style = NovrinType.Caption.copy(color = NovrinColors.Text2), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+            } else {
+                Text(title, Modifier.weight(1f), style = NovrinType.TileLabel.copy(color = NovrinColors.Text), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.width(8.dp))
+                Text(line, Modifier.widthIn(max = 150.dp), style = NovrinType.Caption.copy(color = NovrinColors.Text2), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Spacer(Modifier.width(10.dp))
+            StatusDot(dot)
+            Spacer(Modifier.width(4.dp))
+        }
+    }
+}
+
+internal fun emblemFor(id: CheckId): ShieldEmblem = when (id) {
+    CheckId.SCREEN_LOCK -> ShieldEmblem.ScreenLock
+    CheckId.SECURITY_PATCH -> ShieldEmblem.SecurityUpdates
+    CheckId.DEVELOPER_OPTIONS -> ShieldEmblem.DeveloperOptions
+    CheckId.INSTALL_APPS -> ShieldEmblem.AppInstallers
+    CheckId.ACCESSIBILITY, CheckId.DEVICE_ADMIN -> ShieldEmblem.AccessibilityAdmin
+    CheckId.RISKY_PERMISSIONS -> ShieldEmblem.SensitivePermissions
+    CheckId.PRIVATE_DNS -> ShieldEmblem.PrivateDns
+}
+
+internal fun dotFor(status: Status): DotStatus = when (status) {
+    Status.OK -> DotStatus.Ok
+    Status.ATTENTION -> DotStatus.Attention
+    Status.UNKNOWN -> DotStatus.Unknown
+}
+
+internal fun statusColor(status: Status): Color = when (status) {
+    Status.OK -> NovrinColors.Ok
+    Status.ATTENTION -> NovrinColors.Attention
+    Status.UNKNOWN -> NovrinColors.Unknown
 }

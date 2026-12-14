@@ -5,9 +5,9 @@
 # Dev only: not packaged into the RPM, not run by CI.
 #
 # Usage: tools/render/render-shield.sh OUTDIR [PREFIX]
-#   writes OUTDIR/PREFIXidle.png (never checked), …running (a check-up under way: the score and the
+#   writes OUTDIR/PREFIXidle.png (a score known from before, no check-up run yet), …running (a check-up under way: the score and the
 #   DNS status not answered yet, so check 3 of 6 is the large tile), …running-dns (DNS answered:
-#   check 4, the large tile moved to the bottom left), …done (some checks OK, some needing attention, one unknown),
+#   check 4, the large tile moved to the bottom left), …done (a check-up run: some checks OK, some needing attention, one unknown),
 #   …settings (the window's Firewall page, its settings) and …popup (the tray popup, done).
 #   PREFIX defaults to "shield-desktop-". The mock novrin-shield and novrin-shield-net:
 #   stubs/org/kde/plasma/plasma5support/MockCli.js, which picks its answers by --state.
@@ -104,11 +104,12 @@ if [[ $# -ge 3 ]]; then  # one render by hand
     grab "$3" --state "$3" "${@:4}"
     exit
 fi
-grab idle --state idle
+grab idle --state "done"  # the score is read at load; no check-up has run
 # The check-up started as the Check button does; time for its steps (600 ms each) and the move.
 grab running --state running --call checkUp --settle 4000
 grab running-dns --state running-dns --call checkUp --settle 4000
-grab done --state done --settle 3000  # the score ring counts up first
-grab settings --state done --page 2
-grab popup --state done --mode popup --size 396x0
+# Done only after a check-up: six steps of 600 ms, then the score ring counts up.
+grab "done" --state "done" --call checkUp --settle 7000
+grab settings --state "done" --page 2
+grab popup --state "done" --mode popup --size 396x0
 ls "${OUT}/${PREFIX}"*.png

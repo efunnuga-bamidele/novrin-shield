@@ -209,22 +209,6 @@ PlasmoidItem {
         netRoot(["usb", "allow", id], finished(i18n("The USB device"), i18n("The USB device is allowed.")));
     }
 
-    // The failing checks of the score, in plain words; fix names what FullView offers.
-    function failingChecks() {
-        const c = scoreChecks, out = [];
-        if (c.firewall === "no") out.push({ text: i18n("The firewall is not running"), fix: "" });
-        if (c.firewall_mode !== undefined && c.firewall_mode !== "home" && c.firewall_mode !== "public")
-            out.push({ text: i18n("The firewall is not set to Home or Public"), fix: "firewall-home", label: i18n("Use Home") });
-        if (c.dns_encrypted === "no") out.push({ text: i18n("Encrypted DNS is off"), fix: "dns-on", label: i18n("Turn on") });
-        if (c.usbguard === "no") out.push({ text: i18n("Unknown USB devices are not blocked"), fix: "usb-on", label: i18n("Turn on") });
-        if (c.hardening === "no") out.push({ text: i18n("Extra system hardening is not active"), fix: "" });
-        if (c.selinux_enforcing === "no") out.push({ text: i18n("App confinement (SELinux) is not enforcing"), fix: "" });
-        if (c.secure_boot === "no") out.push({ text: i18n("Secure Boot is off"), fix: "" });
-        if (c.secure_boot === "unknown") out.push({ text: i18n("Secure Boot could not be checked"), fix: "" });
-        if (c.auto_updates === "no") out.push({ text: i18n("Automatic updates are off"), fix: "" });
-        return out;
-    }
-
     // While the popup is open: every 60 s. Closed: nothing runs.
     Timer {
         interval: 60 * 1000

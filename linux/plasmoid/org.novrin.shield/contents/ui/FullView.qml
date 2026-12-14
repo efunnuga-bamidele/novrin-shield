@@ -21,7 +21,6 @@ Item {
     readonly property Kit.Tokens tokens: Kit.Tokens {}
     readonly property bool appMode: store.windowed && width >= 720
     readonly property bool busy: store.acting !== "" || store.scanning !== ""
-    readonly property var failing: store.failingChecks()
     // 0 Home; 1 to 4 the tabs of the Settings sheet (File scans, Firewall, Encrypted DNS, USB devices).
     property int page: 0
     readonly property var pages: [
@@ -50,20 +49,32 @@ Item {
         { name: i18n("Secure Boot"), emblem: "emblem-boot", sources: ["score"],
           items: [i18n("Secure Boot")] }
     ]
+    readonly property var sources: ["firewall", "usb", "usbBlocked", "dns", "score"]
     property bool checking: false      // a check-up is running
     property bool ran: false           // a check-up finished since the view opened
     property int step: 0               // the check being looked at, while checking
-    property var answered: ({})        // the answers in since the check-up started
+    property var answered: ({})        // the answers in since the view opened, or since the check-up started
+    property var late: ({})            // sources whose step ran out of time in this check-up
     property bool dwelt: false         // the current step has been shown for its moment
     property int detail: -1            // the check whose details sheet is open; -1 none
-    // Done once a score is known (or a check-up finished without one) and nothing is running.
-    readonly property string phase: checking ? "running" : store.score >= 0 || ran ? "done" : "idle"
-    readonly property var results: [0, 1, 2, 3, 4, 5].map(i => checkResult(i))
+    // The control that opened the details sheet or Settings; the focus goes back to it on closing.
+    property Item detailOpener: null
+    property Item settingsOpener: null
+    readonly property bool sheetOpen: detail >= 0 || page !== 0
+    // Done only once a check-up has run since the view opened; a score known from before shows
+    // on the idle hero as the last score.
+    readonly property string phase: checking ? "running" : ran ? "done" : "idle"
+    // Every source has answered (or its step ran out of time): until then the popup says Checking.
+    readonly property bool answeredAll: sources.every(source => answered[source] === true || late[source] === true)
+    // A step that ran out of time could not be checked, until its answers come in after all.
+    readonly property var results: [0, 1, 2, 3, 4, 5].map(i => checks[i].sources.some(source => late[source] === true && answered[source] !== true)
+        ? result("unknown", i18n("Couldn't be checked"), i18n("No answer came in time.")) : checkResult(i))
     readonly property int attentionCount: results.filter(r => r.kind === "attn").length
     readonly property int unknownCount: results.filter(r => r.kind === "unknown").length
 
     function checkUp() {
         answered = {};
+        late = {};
         detail = -1;
         checking = true;
         beginStep(0);
@@ -71,26 +82,44 @@ Item {
     }
     function stopCheckUp() {
         dwell.stop();
+        deadline.stop();
         checking = false;
     }
     function beginStep(i) {
         step = i;
         dwelt = false;
         dwell.restart();
+        deadline.restart();
     }
     function stepAnswered(i) { return checks[i].sources.every(source => answered[source] === true); }
-    // The next step once this one's answers are in and it has been shown for its moment.
-    function advance() {
-        if (!checking || !dwelt || !stepAnswered(step)) return;
+    function nextStep() {
         if (step === checks.length - 1) {
+            dwell.stop();
+            deadline.stop();
             checking = false;
             ran = true;
         } else {
             beginStep(step + 1);
         }
     }
-    function markAnswered(source) {
+    // The next step once this one's answers are in and it has been shown for its moment.
+    function advance() {
+        if (!checking || !dwelt || !stepAnswered(step)) return;
+        nextStep();
+    }
+    function dwellDone() {
+        dwelt = true;
+        advance();
+    }
+    // The step's answers did not all come in time: it could not be checked; go on to the next.
+    function stepTimedOut() {
         if (!checking) return;
+        const l = Object.assign({}, late);
+        checks[step].sources.forEach(source => { if (answered[source] !== true) l[source] = true; });
+        late = l;
+        nextStep();
+    }
+    function markAnswered(source) {
         const a = Object.assign({}, answered);
         a[source] = true;
         answered = a;
@@ -99,11 +128,30 @@ Item {
     Timer {
         id: dwell
         interval: view.tokens.reducedMotion ? 0 : 600
-        onTriggered: {
-            view.dwelt = true;
-            view.advance();
-        }
+        onTriggered: view.dwellDone()
     }
+    Timer {
+        id: deadline
+        interval: 15 * 1000
+        onTriggered: view.stepTimedOut()
+    }
+    // The popup's line under the grade: what needs attention, once every source has answered.
+    function popupLine() {
+        if (checking || !answeredAll) return i18n("Checking…");
+        return attentionCount > 0 ? i18np("%1 needs attention", "%1 need attention", attentionCount)
+            : i18n("Nothing needs attention");
+    }
+    // Opening and closing the details sheet and Settings; closing gives the focus back to the opener.
+    function openDetail(i, opener) {
+        detailOpener = opener;
+        detail = i;
+    }
+    function openSettings(opener) {
+        settingsOpener = opener;
+        page = 1;
+    }
+    onDetailChanged: if (detail < 0 && detailOpener) Qt.callLater(() => { if (view.detailOpener) view.detailOpener.forceActiveFocus(); })
+    onPageChanged: if (page === 0 && settingsOpener) Qt.callLater(() => { if (view.settingsOpener) view.settingsOpener.forceActiveFocus(); })
     // Each answer of main.qml's refreshAll lands in one of these; a new answer is a new value.
     Connections {
         target: view.store
@@ -220,8 +268,10 @@ Item {
 
     implicitHeight: compact.implicitHeight + 2 * tokens.space4
 
-    // In its own window (plasmawindowed) there is no "popup opened": read everything when shown.
+    // In its own window (plasmawindowed) there is no "popup opened": read everything when shown,
+    // and again each time the window is shown again. The popup reads when it opens (main.qml).
     Component.onCompleted: if (store.windowed) store.refreshAll()
+    onLiveChanged: if (view.live && view.store.windowed) view.store.refreshAll()
 
     function known(o) { return o !== undefined && Object.keys(o).length > 0; }
     function when(iso) {
@@ -509,7 +559,7 @@ Item {
         implicitWidth: 64
         implicitHeight: 40
         hoverEnabled: true
-        activeFocusOnTab: true
+        activeFocusOnTab: !view.sheetOpen  // the Tab order stays inside an open sheet
         Accessible.role: Accessible.Button
         Accessible.name: text
         Keys.onReturnPressed: railButton.clicked()
@@ -598,17 +648,27 @@ Item {
                         spacing: view.tokens.space2
                         Kit.StatusDot {
                             tokens: view.tokens
-                            status: view.phase === "running" ? "connecting" : view.phase === "idle" ? "waiting"
-                                : view.attentionCount > 0 ? "attn" : "ok"
-                            pulse: view.phase === "running"
+                            status: view.checking || !view.answeredAll ? "connecting" : view.attentionCount > 0 ? "attn" : "ok"
+                            pulse: view.checking || !view.answeredAll
                             live: view.live
                         }
                         Line {
                             Layout.fillWidth: true
-                            text: view.phase === "running" ? i18n("Checking…")
-                                : view.phase === "idle" ? i18n("Not checked yet")
-                                : view.attentionCount > 0 ? i18np("%1 needs attention", "%1 need attention", view.attentionCount)
-                                : i18n("Nothing needs attention")
+                            text: view.popupLine()
+                            color: view.tokens.textSecondary
+                        }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        visible: !view.checking && view.answeredAll && view.unknownCount > 0
+                        spacing: view.tokens.space2
+                        Kit.StatusDot {
+                            tokens: view.tokens
+                            status: "unknown"
+                        }
+                        Line {
+                            Layout.fillWidth: true
+                            text: i18np("%1 couldn't be checked", "%1 couldn't be checked", view.unknownCount)
                             color: view.tokens.textSecondary
                         }
                     }
@@ -681,11 +741,12 @@ Item {
                     onClicked: view.page = 0
                 }
                 RailButton {
+                    id: settingsButton
                     width: rail.width
                     text: i18n("Settings")
                     icon.name: "configure"
                     selected: view.page > 0
-                    onClicked: if (view.page === 0) view.page = 1
+                    onClicked: if (view.page === 0) view.openSettings(settingsButton)
                 }
             }
             RailButton {
@@ -703,7 +764,7 @@ Item {
             x: rail.width
             width: parent.width - rail.width
             height: parent.height
-            enabled: view.page === 0  // nothing behind the Settings sheet takes the keyboard
+            enabled: !view.sheetOpen  // nothing behind a sheet takes the keyboard
             readonly property real gridWidth: width - 2 * view.tokens.gutter
             readonly property real actionTop: height - 128
 
@@ -815,7 +876,7 @@ Item {
                     statusKind: active ? "" : view.tileKind(index)
                     opacity: view.phase === "running" && index > view.step ? view.tokens.waitingOpacity : 1
                     interactive: view.phase === "done"
-                    onClicked: view.detail = index
+                    onClicked: view.openDetail(index, tile)
                     Accessible.name: active ? i18n("Checking %1", modelData.name) : modelData.name
 
                     // The check being looked at: its number, its name and its item lines.
@@ -919,140 +980,142 @@ Item {
                     else view.checkUp();
                 }
             }
+        }
 
-            // The details of one check, over Home: what was found, why it matters, its fix.
-            Item {
-                id: detailSheet
-                readonly property var shown: view.detail >= 0 ? view.results[view.detail] : view.result("unknown", "", "")
-                readonly property int which: Math.max(0, view.detail)
+        // The details of one check, over Home: what was found, why it matters, its fix.
+        Item {
+            id: detailSheet
+            readonly property var shown: view.detail >= 0 ? view.results[view.detail] : view.result("unknown", "", "")
+            readonly property int which: Math.max(0, view.detail)
+            x: rail.width
+            width: parent.width - rail.width
+            height: parent.height
+            z: 2
+            visible: opacity > 0
+            opacity: view.detail >= 0 ? 1 : 0
+            onOpacityChanged: if (opacity === 1) closeButton.forceActiveFocus()
+            Behavior on opacity { NumberAnimation { duration: view.tokens.durationFade; easing.type: Easing.OutCubic } }
+            Rectangle {
                 anchors.fill: parent
-                z: 2
-                visible: opacity > 0
-                opacity: view.detail >= 0 ? 1 : 0
-                onOpacityChanged: if (opacity === 1) closeButton.forceActiveFocus()
-                Behavior on opacity { NumberAnimation { duration: view.tokens.durationFade; easing.type: Easing.OutCubic } }
+                color: view.tokens.scrim
+                MouseArea { anchors.fill: parent; onClicked: view.detail = -1 }
+            }
+            Item {
+                id: panel
+                width: 480
+                height: sheetBody.implicitHeight + 68 + view.tokens.space5
+                anchors.centerIn: parent
+                MouseArea { anchors.fill: parent }  // clicks on the panel stay on it
+                Kit.Fill {
+                    anchors.fill: parent
+                    radius: view.tokens.radiusSheet
+                    angle: 165
+                    colors: view.tokens.heroOff
+                    glow: view.tokens.heroOffGlow
+                    glowX: 0.1
+                    glowY: 0
+                    glowRadius: 0.8
+                }
                 Rectangle {
                     anchors.fill: parent
-                    color: view.tokens.scrim
-                    MouseArea { anchors.fill: parent; onClicked: view.detail = -1 }
+                    radius: view.tokens.radiusSheet
+                    color: view.tokens.transparent
+                    border.color: view.tokens.glassBorder
                 }
-                Item {
-                    id: panel
-                    width: 480
-                    height: sheetBody.implicitHeight + 68 + view.tokens.space5
-                    anchors.centerIn: parent
-                    MouseArea { anchors.fill: parent }  // clicks on the panel stay on it
-                    Kit.Fill {
-                        anchors.fill: parent
-                        radius: view.tokens.radiusSheet
-                        angle: 165
-                        colors: view.tokens.heroOff
-                        glow: view.tokens.heroOffGlow
-                        glowX: 0.1
-                        glowY: 0
-                        glowRadius: 0.8
+                Image {
+                    x: view.tokens.space5
+                    y: view.tokens.space5 - 4
+                    width: 36
+                    height: 36
+                    sourceSize: Qt.size(72, 72)
+                    source: view.img(view.checks[detailSheet.which].emblem)
+                }
+                Line {
+                    x: view.tokens.space5 + 48
+                    y: view.tokens.space5
+                    width: panel.width - x - view.tokens.space5 - 40
+                    text: view.checks[detailSheet.which].name
+                    font.pixelSize: view.tokens.typeHeadline
+                    font.weight: view.tokens.weightBold
+                    elide: Text.ElideRight
+                    wrapMode: Text.NoWrap
+                }
+                T.AbstractButton {
+                    id: closeButton
+                    x: panel.width - view.tokens.space4 - width
+                    y: view.tokens.space4
+                    width: 36
+                    height: 36
+                    hoverEnabled: true
+                    activeFocusOnTab: true
+                    Accessible.role: Accessible.Button
+                    Accessible.name: i18n("Close")
+                    Keys.onReturnPressed: closeButton.clicked()
+                    Keys.onEnterPressed: closeButton.clicked()
+                    onClicked: view.detail = -1
+                    background: Rectangle {
+                        radius: view.tokens.radiusButton
+                        color: closeButton.hovered ? view.tokens.chipFill : view.tokens.transparent
+                        border.width: closeButton.visualFocus ? 2 : 0
+                        border.color: view.tokens.focusRing
                     }
-                    Rectangle {
-                        anchors.fill: parent
-                        radius: view.tokens.radiusSheet
-                        color: view.tokens.transparent
-                        border.color: view.tokens.glassBorder
+                    contentItem: Item {
+                        Kirigami.Icon {
+                            anchors.centerIn: parent
+                            width: 18
+                            height: 18
+                            source: "window-close"
+                            isMask: true
+                            color: view.tokens.textSecondary
+                        }
                     }
-                    Image {
-                        x: view.tokens.space5
-                        y: view.tokens.space5 - 4
-                        width: 36
-                        height: 36
-                        sourceSize: Qt.size(72, 72)
-                        source: view.img(view.checks[detailSheet.which].emblem)
+                }
+                Column {
+                    id: sheetBody
+                    x: view.tokens.space5
+                    y: 68
+                    width: panel.width - 2 * view.tokens.space5
+                    spacing: view.tokens.space3
+                    Row {
+                        spacing: view.tokens.space2
+                        Kit.StatusDot {
+                            anchors.verticalCenter: parent.verticalCenter
+                            tokens: view.tokens
+                            status: detailSheet.shown.kind
+                        }
+                        Line {
+                            text: detailSheet.shown.line
+                            font.weight: view.tokens.weightSemi
+                        }
                     }
                     Line {
-                        x: view.tokens.space5 + 48
-                        y: view.tokens.space5
-                        width: panel.width - x - view.tokens.space5 - 40
-                        text: view.checks[detailSheet.which].name
-                        font.pixelSize: view.tokens.typeHeadline
+                        text: i18n("What was found")
+                        color: view.tokens.overline
+                        font.pixelSize: view.tokens.typeOverline
                         font.weight: view.tokens.weightBold
-                        elide: Text.ElideRight
-                        wrapMode: Text.NoWrap
                     }
-                    T.AbstractButton {
-                        id: closeButton
-                        x: panel.width - view.tokens.space4 - width
-                        y: view.tokens.space4
-                        width: 36
-                        height: 36
-                        hoverEnabled: true
-                        activeFocusOnTab: true
-                        Accessible.role: Accessible.Button
-                        Accessible.name: i18n("Close")
-                        Keys.onReturnPressed: closeButton.clicked()
-                        Keys.onEnterPressed: closeButton.clicked()
-                        onClicked: view.detail = -1
-                        background: Rectangle {
-                            radius: view.tokens.radiusButton
-                            color: closeButton.hovered ? view.tokens.chipFill : view.tokens.transparent
-                            border.width: closeButton.visualFocus ? 2 : 0
-                            border.color: view.tokens.focusRing
-                        }
-                        contentItem: Item {
-                            Kirigami.Icon {
-                                anchors.centerIn: parent
-                                width: 18
-                                height: 18
-                                source: "window-close"
-                                isMask: true
-                                color: view.tokens.textSecondary
-                            }
-                        }
+                    Line {
+                        width: parent.width
+                        text: detailSheet.shown.found
+                        color: view.tokens.textSecondary
                     }
-                    Column {
-                        id: sheetBody
-                        x: view.tokens.space5
-                        y: 68
-                        width: panel.width - 2 * view.tokens.space5
-                        spacing: view.tokens.space3
-                        Row {
-                            spacing: view.tokens.space2
-                            Kit.StatusDot {
-                                anchors.verticalCenter: parent.verticalCenter
-                                tokens: view.tokens
-                                status: detailSheet.shown.kind
-                            }
-                            Line {
-                                text: detailSheet.shown.line
-                                font.weight: view.tokens.weightSemi
-                            }
-                        }
-                        Line {
-                            text: i18n("What was found")
-                            color: view.tokens.overline
-                            font.pixelSize: view.tokens.typeOverline
-                            font.weight: view.tokens.weightBold
-                        }
-                        Line {
-                            width: parent.width
-                            text: detailSheet.shown.found
-                            color: view.tokens.textSecondary
-                        }
-                        Line {
-                            text: i18n("Why it matters")
-                            color: view.tokens.overline
-                            font.pixelSize: view.tokens.typeOverline
-                            font.weight: view.tokens.weightBold
-                        }
-                        Line {
-                            width: parent.width
-                            text: view.why[detailSheet.which]
-                            color: view.tokens.textSecondary
-                        }
-                        PillButton {
-                            visible: detailSheet.shown.fix !== ""
-                            primary: true
-                            text: detailSheet.shown.label
-                            enabled: !view.busy
-                            onClicked: view.fix(detailSheet.shown)
-                        }
+                    Line {
+                        text: i18n("Why it matters")
+                        color: view.tokens.overline
+                        font.pixelSize: view.tokens.typeOverline
+                        font.weight: view.tokens.weightBold
+                    }
+                    Line {
+                        width: parent.width
+                        text: view.why[detailSheet.which]
+                        color: view.tokens.textSecondary
+                    }
+                    PillButton {
+                        visible: detailSheet.shown.fix !== ""
+                        primary: true
+                        text: detailSheet.shown.label
+                        enabled: !view.busy
+                        onClicked: view.fix(detailSheet.shown)
                     }
                 }
             }

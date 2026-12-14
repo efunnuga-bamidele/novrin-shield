@@ -188,9 +188,132 @@ sys.exit(1 if bad else 0)
 PY2
 result "wording: no banned words (virus, malware, threat(s), protected, protection, safe, secure, anonymous) in the QML's text and comments" $?
 
+# The check-up, evaluated: FullView.qml's own functions and bindings run in node against a stand-in
+# view (its bare names resolved through `with`), the timers replaced by calls of their handlers.
+read -r -d '' FULLVIEW_JS <<'JS'
+const src = require("fs").readFileSync(process.argv[2], "utf8");
+function fnText(name) {
+    const i = src.indexOf("    function " + name + "(");
+    if (i < 0) throw new Error("no function " + name);
+    let d = 0, k = src.indexOf("{", i);
+    for (; k < src.length; k++) { d += src[k] === "{" ? 1 : src[k] === "}" ? -1 : 0; if (d === 0) break; }
+    return src.slice(i, k + 1).trim().replace(/^function \w+/, "function");
+}
+function propExpr(name) {
+    const m = src.match(new RegExp("readonly property \\w+ " + name + ": (.*)"));
+    if (!m) throw new Error("no property " + name);
+    return m[1];
+}
+const i18n = (t, ...a) => a.reduce((s, v, n) => s.replace("%" + (n + 1), v), t);
+const i18np = (one, many, n) => i18n(n === 1 ? one : many, n);
+function makeView(fns, props) {
+    const timer = () => ({ running: false, restart() { this.running = true; }, stop() { this.running = false; } });
+    const v = { i18n, i18np, refreshes: 0, answered: {}, late: {}, checking: false, ran: false, step: 0, dwelt: false,
+                detail: -1, attentionCount: 0, dwell: timer(), deadline: timer(),
+                checks: [["firewall"], ["usb", "usbBlocked"], ["dns"], ["score"], ["score"], ["score"]].map(s => ({ sources: s })) };
+    v.store = { score: 58, refreshAll() { v.refreshes += 1; } };
+    const scoped = body => new Function("v", "with (v) { " + body + " }");
+    props.forEach(p => Object.defineProperty(v, p, { get: () => scoped("return (" + propExpr(p) + ");")(v) }));
+    Object.assign(v, scoped("return {" + fns.map(f => f + ": " + fnText(f)).join(",\n") + "};")(v));
+    return v;
+}
+const bad = [];
+const want = (what, got, exp) => { if (JSON.stringify(got) !== JSON.stringify(exp)) bad.push(`${what}: ${JSON.stringify(got)}, want ${JSON.stringify(exp)}`); };
+const finish = () => { bad.forEach(b => console.log("    " + b)); process.exit(bad.length ? 1 : 0); };
+JS
+fullview_js() { node - "${UI}/FullView.qml" < <(printf '%s\n' "${FULLVIEW_JS}"; cat); }
+
+# A score known from before is not a check-up: the window opens idle (the hero shows the last
+# score) and shows the summary only after a check-up has run since it opened.
+fullview_js <<'JS' && grep -qF 'i18n("Last score: %1 of 100", view.store.score)' "${UI}/FullView.qml"
+try {
+    const v = makeView([], ["phase"]);
+    want("score known, no check-up", v.phase, "idle");
+    v.checking = true; want("checking", v.phase, "running");
+    v.checking = false; v.ran = true; want("after a check-up", v.phase, "done");
+} catch (e) { bad.push(e.message); }
+finish();
+JS
+result "check-up: opening with a known score shows idle with the last score, done only after a check-up ran" $?
+
+# The step machine: a step moves on when its answers are in and it has been shown its moment;
+# Stop ends it; the last step finishes it; a step whose answers do not come within the deadline
+# could not be checked and the next starts, so a check-up always ends.
+fullview_js <<'JS' && tr '\n' ' ' < "${UI}/FullView.qml" | grep -qE 'interval: 15 \* 1000 +onTriggered: view\.stepTimedOut\(\)'
+try {
+    const fns = ["checkUp", "stopCheckUp", "beginStep", "stepAnswered", "nextStep", "advance", "dwellDone", "stepTimedOut", "markAnswered"];
+    let v = makeView(fns, ["phase", "sources", "answeredAll"]);
+    v.checkUp();
+    want("start", [v.checking, v.step, v.refreshes, v.dwell.running, v.deadline.running], [true, 0, 1, true, true]);
+    v.dwellDone(); want("shown, not answered", v.step, 0);
+    v.markAnswered("firewall"); want("answered and shown", v.step, 1);
+    v.markAnswered("usb"); v.markAnswered("usbBlocked"); want("answered, not yet shown", v.step, 1);
+    v.dwellDone(); want("step 2", v.step, 2);
+    v.markAnswered("dns"); v.dwellDone(); v.markAnswered("score");
+    v.dwellDone(); v.dwellDone(); want("last step", [v.step, v.checking], [5, true]);
+    v.dwellDone(); want("finished", [v.checking, v.ran, v.phase, v.answeredAll, v.deadline.running], [false, true, "done", true, false]);
+
+    v = makeView(fns, ["phase"]);
+    v.checkUp(); v.stopCheckUp();
+    want("stopped", [v.checking, v.ran, v.phase, v.dwell.running, v.deadline.running], [false, false, "idle", false, false]);
+    v.markAnswered("firewall"); v.dwellDone(); want("nothing moves after Stop", [v.checking, v.step], [false, 0]);
+
+    v = makeView(fns, ["phase", "sources", "answeredAll"]);
+    v.checkUp(); v.markAnswered("firewall"); v.dwellDone(); v.markAnswered("usb");
+    v.stepTimedOut();
+    want("timed out: next step", [v.step, v.checking], [2, true]);
+    want("timed out: the unanswered source", v.late, { usbBlocked: true });
+    for (let i = 0; i < 6; i++) v.stepTimedOut();
+    want("timed out every step: finished", [v.checking, v.ran, v.phase, v.answeredAll], [false, true, "done", true]);
+} catch (e) { bad.push(e.message); }
+finish();
+JS
+result "check-up steps: advance, Stop, finish, and a 15 s deadline per step that moves on (Check never stays disabled)" $?
+
+# The tray popup: Checking until every source has answered, then what needs attention and, in
+# grey, what could not be checked, as on Home.
+fullview_js <<'JS' && python3 - "${UI}/FullView.qml" <<'PY'
+try {
+    const v = makeView(["markAnswered", "advance", "stepAnswered", "popupLine"], ["sources", "answeredAll"]);
+    want("nothing answered", v.popupLine(), "Checking…");
+    ["firewall", "usb", "usbBlocked", "dns"].forEach(s => v.markAnswered(s));
+    want("the score not answered", v.popupLine(), "Checking…");
+    v.markAnswered("score");
+    want("all answered", v.popupLine(), "Nothing needs attention");
+    v.attentionCount = 2; want("two need attention", v.popupLine(), "2 need attention");
+    v.checking = true; want("while checking", v.popupLine(), "Checking…");
+} catch (e) { bad.push(e.message); }
+finish();
+JS
+import sys
+s = open(sys.argv[1], encoding="utf-8").read()
+p = s[s.index("Tray popup: compact"):s.index("Window: the app")]
+sys.exit(0 if "view.popupLine()" in p and 'i18np("%1 couldn\'t be checked"' in p and "view.unknownCount > 0" in p else 1)
+PY
+result "tray popup: Checking until every source answered, then what needs attention and what couldn't be checked" $?
+
+# A sheet (details or Settings) takes the keyboard: Home and the rail leave the Tab order while
+# one is open, and closing it gives the focus back to the control that opened it.
+python3 - "${UI}/FullView.qml" <<'PY'
+import re, sys
+s = open(sys.argv[1], encoding="utf-8").read()
+ok = "readonly property bool sheetOpen: detail >= 0 || page !== 0" in s
+ok &= "enabled: !view.sheetOpen" in s and "activeFocusOnTab: !view.sheetOpen" in s
+ok &= "onClicked: view.openDetail(index, tile)" in s and "view.openSettings(settingsButton)" in s
+ok &= re.search(r"onDetailChanged: if \(detail < 0 && detailOpener\).*detailOpener\.forceActiveFocus\(\)", s) is not None
+ok &= re.search(r"onPageChanged: if \(page === 0 && settingsOpener\).*settingsOpener\.forceActiveFocus\(\)", s) is not None
+home = s[s.index("            id: home\n"):s.index("        // The details of one check")]
+ok &= "id: detailSheet" not in home  # the sheet is not inside Home, which is disabled under it
+sys.exit(0 if ok else 1)
+PY
+result "sheets: Home and the rail out of the Tab order while a sheet is open; the focus returns to its opener" $?
+
+# The window reads everything again each time it is shown again, as the VPN widget does.
+grep -qF 'onLiveChanged: if (view.live && view.store.windowed) view.store.refreshAll()' "${UI}/FullView.qml"
+result "window: everything is read again when the window is shown again" $?
+
 # The app kit (contents/ui/kit): its parts are there and FullView uses it.
-KIT_FILES=(Backdrop ChoiceCard GlassCard HeroButton SectionHeader SidebarButton StatTile
-           Fill GlassTile HeroCard NovrinBackdrop NovrinSwitch RoundAction ScoreRing StatusDot Tokens)
+KIT_FILES=(Fill GlassTile HeroCard NovrinBackdrop NovrinSwitch RoundAction ScoreRing StatusDot Tokens)
 ok=0
 for f in "${KIT_FILES[@]}"; do test -s "${UI}/kit/${f}.qml" || { echo "    missing kit/${f}.qml"; ok=1; }; done
 grep -qx 'import "kit" as Kit' "${UI}/FullView.qml" || ok=1

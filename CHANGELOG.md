@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.1.1
+
+- Linux: the Downloads scan waits for downloads to finish, skips when nothing is new, and is capped
+  in memory. It starts once Downloads has been quiet for 10 seconds (at most 5 minutes while
+  something keeps writing), so a burst of saves is one scan and a download is scanned once the
+  browser has finished it, never as a `.part` or `.crdownload` file or an empty placeholder. Before
+  loading the signature database (about 1 GB) it works out which files are new; a file already
+  scanned with the same size and modification time, or restored from quarantine, is not scanned
+  again, and with nothing new no scanner starts. Changes made while it runs are looked at before
+  it ends.
+- Linux: the Downloads scan and the weekly scan are held to `MemoryHigh=1200M` and
+  `MemoryMax=1600M`, and the scanner is the first the kernel kills when memory runs out
+  (`OOMScoreAdjust=1000`). A scanner stopped for lack of memory is reported as "scan skipped: not
+  enough memory" (a notification, the log, a failed unit), never as a clean scan, and the Downloads
+  scan tries those files again at the next change.
+- Android: no change; the version follows the Linux release.
+
 ## 1.1.0
 
 - Novrin Shield for Android (`org.novrin.shield`, Android 10 and later, phone and tablet): a

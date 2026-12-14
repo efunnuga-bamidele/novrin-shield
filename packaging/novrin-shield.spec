@@ -135,6 +135,9 @@ done
 %{plasmoiddir}/contents/ui/kit/StatTile.qml
 
 %changelog
+* Mon Dec 14 2026 Bamidele Efunnuga <bamideleefunnuga9@gmail.com> - 1.1.1-1
+- Downloads scan waits for downloads to finish, skips when nothing is new, and is capped in memory
+
 * Sun Dec 13 2026 Bamidele Efunnuga <bamideleefunnuga9@gmail.com> - 1.1.0-1
 - No Linux change; the version follows the Android app
 

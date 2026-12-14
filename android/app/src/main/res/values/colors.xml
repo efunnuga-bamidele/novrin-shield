@@ -2,4 +2,6 @@
 <resources>
     <!-- Novrin accent (the Novrin Store listing colour). -->
     <color name="novrin_accent">#3554D1</color>
+    <!-- The window behind Compose: the backdrop's darkest stop. -->
+    <color name="novrin_window">#0A0E25</color>
 </resources>

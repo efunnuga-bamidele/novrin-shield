@@ -6,6 +6,8 @@
     <!-- Score -->
     <string name="score_label">Check-up score</string>
     <string name="score_out_of">out of 100</string>
+    <!-- Under the number in the new look's score ring. -->
+    <string name="score_ring_of">of 100</string>
     <string name="band_good">Good</string>
     <string name="band_fair">Fair</string>
     <string name="band_attention">Needs attention</string>

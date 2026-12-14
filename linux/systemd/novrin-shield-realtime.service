@@ -12,8 +12,9 @@ Type=oneshot
 # second run: the path unit does not watch while this runs and scan-new looks again before it ends.
 Environment=NOVRIN_SHIELD_QUIET_SECS=10 NOVRIN_SHIELD_MAX_WAIT_SECS=300
 ExecStart=/usr/bin/novrin-shield scan-new
-# A threat found is reported by notification, not as a failed unit.
-SuccessExitStatus=1
+# A threat found is reported by notification, not as a failed unit; 143 is scan-new stopped by
+# SIGTERM (logout, shutdown), even in a long wait for Downloads to be quiet: not a failure either.
+SuccessExitStatus=1 143
 Nice=19
 IOSchedulingClass=idle
 CPUWeight=idle

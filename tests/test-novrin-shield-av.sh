@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Acceptance cases for novrin-shield's antivirus commands, in a throwaway HOME with stand-ins for
 # clamscan, clamdscan, notify-send, systemctl, nice and ionice. The stand-in scanners report an
-# EICAR test string as a threat and only ever read files inside this test's own folder.
+# EICAR test string as a threat, a file they cannot read as ClamAV does ("path: Access denied.
+# ERROR", exit 2), and only ever read files inside this test's own folder.
 # Usage: bash tests/test-novrin-shield-av.sh [path-to-novrin-shield]
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -22,20 +23,23 @@ cat > "${WORK}/scanner" <<'BODY'
 [[ "$1" == --version ]] && { echo "ClamAV 1.4.1/27480/Wed Dec 10 09:00:00 2026"; exit 0; }
 [[ -f "${WORK}/oom" ]] && kill -9 $$  # killed before it reports, as the scan units' memory limit would
 [[ -f "${WORK}/slow" ]] && sleep 2  # a scan that takes a while
-found=0; n=0
+found=0; n=0; errors=0
 for arg in "$@"; do
     [[ "${arg}" == "${WORK}"/* ]] || continue
     while IFS= read -r -d "" f; do
+        if [[ ! -r "${f}" ]]; then echo "${f}: Access denied. ERROR"; errors=$((errors+1)); continue; fi
         n=$((n+1))
         if grep -q "EICAR-STANDARD-ANTIVIRUS-TEST-FILE" "${f}" 2>/dev/null; then
             echo "${f}: Eicar-Test-Signature FOUND"; found=$((found+1))
         fi
-    done < <(find "${arg}" -type f -perm -u=r -print0)
+    done < <(find "${arg}" -type f -print0)
 done
+[[ -f "${WORK}/slow-late" ]] && { touch "${WORK}/read-done"; sleep 2; }  # files read, not finished yet
 [[ -f "${WORK}/extra-found" ]] && cat "${WORK}/extra-found"  # a verdict line a test plants
 [[ -f "${WORK}/oom-late" ]] && kill -9 $$  # killed after its verdicts, before it finished
 printf "\n----------- SCAN SUMMARY -----------\nScanned files: %s\nInfected files: %s\n" "${n}" "${found}"
 (( found == 0 )) || exit 1
+(( errors == 0 )) || exit 2
 BODY
 fake clamscan < "${WORK}/scanner"
 fake clamdscan < "${WORK}/scanner"
@@ -352,10 +356,56 @@ echo slow > "${D}/slow.txt"
 touch "${WORK}/slow"
 bash "${SCRIPT}" scan-new >/dev/null 2>&1 &
 pid=$!
-sleep 1; kill -TERM "${pid}"; wait "${pid}"
+sleep 1; kill -TERM "${pid}"; wait "${pid}"; stopped=$?
 rm -f "${WORK}/slow"
 if compgen -G "${STATE}/realtime.stamp.*" >/dev/null; then rc=1; else rc=0; fi
 result "scan-new stopped while scanning leaves no temporary stamp" "${rc}"
+[[ "${stopped}" -eq 143 ]]; result "scan-new stopped by SIGTERM exits 143 (got ${stopped})" $?
+
+# A file replaced while the scanner runs, after the scanner read it: recorded as it was when listed,
+# so the new file is scanned (in this run or the next), never taken as already scanned.
+rm -rf "${D}"; mkdir -p "${D}"; sleep 1; touch "${STATE}/realtime.stamp"; sleep 1
+echo clean > "${D}/swap.exe"
+printf '%s' "${EICAR}" > "${WORK}/swap.exe"
+rm -f "${WORK}/read-done"; touch "${WORK}/slow-late"
+bash "${SCRIPT}" scan-new >/dev/null 2>&1 &
+pid=$!
+for _ in $(seq 100); do [[ -e "${WORK}/read-done" ]] && break; sleep 0.1; done
+mv -f "${WORK}/swap.exe" "${D}/swap.exe"
+rm -f "${WORK}/slow-late"
+wait "${pid}"
+shield scan-new >/dev/null 2>&1
+if [[ -e "${WORK}/read-done" && ! -e "${D}/swap.exe" ]]; then rc=0; else rc=1; fi
+result "a file replaced during the scan is scanned, not remembered as scanned" "${rc}"
+
+# The scanner could not read one file (exit 2, "incomplete"): the rest of the batch is remembered
+# and not scanned again; the unreadable one is tried again.
+rm -rf "${D}"; mkdir -p "${D}"; sleep 1; touch "${STATE}/realtime.stamp"; sleep 1
+echo fine > "${D}/readable.txt"; echo locked > "${D}/locked.bin"; chmod 000 "${D}/locked.bin"
+shield scan-new >/dev/null 2>&1
+first="$(sed -n 's/^result=//p' "${STATE}/last-realtime")"
+touch -d '-1 hour' "${STATE}/realtime.stamp"  # both listed again as changed since the last run
+: > "${LOG}"
+shield scan-new >/dev/null 2>&1
+if [[ "${first}" == incomplete ]] && grep -q "^clamscan .*${D}/locked.bin" "${LOG}" \
+    && ! grep -q "readable.txt" "${LOG}" && ! grep -q "locked.bin" "${STATE}/realtime.seen"; then rc=0; else rc=1; fi
+result "an incomplete scan remembers all but the unreadable file, which is tried again" "${rc}"
+chmod 600 "${D}/locked.bin"
+
+# NOVRIN_SHIELD_MAX_WAIT_SECS=0 while a file keeps being written: it looks about once a second,
+# it does not spin (counted by the finds it runs).
+rm -rf "${D}"; mkdir -p "${D}"; sleep 1; touch "${STATE}/realtime.stamp"; sleep 1
+mkdir -p "${WORK}/spin-bin"
+printf '#!/usr/bin/bash\necho >> "%s"\nexec %q "$@"\n' "${WORK}/finds" "$(command -v find)" > "${WORK}/spin-bin/find"
+chmod +x "${WORK}/spin-bin/find"; : > "${WORK}/finds"
+( for _ in $(seq 10); do echo chunk >> "${D}/grow.bin"; sleep 0.3; done ) &
+writer=$!
+PATH="${WORK}/spin-bin:${PATH}" NOVRIN_SHIELD_QUIET_SECS=1 NOVRIN_SHIELD_MAX_WAIT_SECS=0 \
+    timeout 30 bash "${SCRIPT}" scan-new >/dev/null 2>&1; rc=$?
+wait "${writer}"
+finds="$(wc -l < "${WORK}/finds")"
+if [[ "${rc}" -eq 0 && "${finds}" -lt 60 ]]; then rc=0; else rc=1; fi
+result "with no wait allowed (MAX_WAIT_SECS=0) a busy Downloads is not polled in a spin (${finds} finds)" "${rc}"
 
 # --- the scan units: memory limits and the real-time debounce ---------------------------------
 UNITS="${HERE}/../linux/systemd"
@@ -370,6 +420,8 @@ result "both scan services cap memory, without swap, and give way first (missing
 grep -qx 'Environment=NOVRIN_SHIELD_QUIET_SECS=10 NOVRIN_SHIELD_MAX_WAIT_SECS=300' "${UNITS}/novrin-shield-realtime.service" \
     && grep -qx 'Type=oneshot' "${UNITS}/novrin-shield-realtime.service"
 result "the real-time service waits for 10 quiet seconds (at most 300) and runs one at a time" $?
+grep -qx 'SuccessExitStatus=1 143' "${UNITS}/novrin-shield-realtime.service"
+result "the real-time service is not failed by a threat found (1) or by being stopped (143)" $?
 
 # --- a crafted file name cannot get another file quarantined ----------------------------------
 # A folder named "x<line break>" holding <HOME>/Documents/thesis.pdf: the scanner's verdict on the

@@ -19,12 +19,16 @@
 # separated); scan-new skips it while its size and mtime are unchanged, so real-time protection
 # does not quarantine it again.
 # scan-new first waits until nothing in ~/Downloads has changed for NOVRIN_SHIELD_QUIET_SECS seconds
-# (0 by default; the real-time unit sets 10), but no longer than NOVRIN_SHIELD_MAX_WAIT_SECS (300).
+# (0 by default; the real-time unit sets 10), but no longer than NOVRIN_SHIELD_MAX_WAIT_SECS (300;
+# it looks again once a second at most, so 0 or less does not make it spin).
 # Only then does it list what to scan: files changed since its last run that are not partial
 # downloads (*.part, *.crdownload, *.download), not empty (a browser's placeholder), not allowlisted
 # and not already scanned as they are now (~/.local/state/novrin-shield/realtime.seen: size, mtime,
 # ctime, inode, path; a file replaced or rewritten since has a new ctime or inode). With nothing on
-# that list, no scanner starts (it loads about 1 GB of signatures). Quiet is judged by ctime, which
+# that list, no scanner starts (it loads about 1 GB of signatures). A file is recorded as it was
+# when listed, before the scanner opened it, so one replaced or rewritten during the scan is scanned
+# again. A file the scanner could not read (its "path: ... ERROR" line, or unreadable now) is not
+# recorded, so it is tried again; the rest of that batch is. Quiet is judged by ctime, which
 # the kernel sets, so a file dated in the future cannot hold the wait. When the wait reaches its
 # limit, files changed within the last NOVRIN_SHIELD_QUIET_SECS are left out until they settle.
 # A scanner killed (as the memory limit of the scan units does) is reported as "scan skipped: not
@@ -191,11 +195,11 @@ listed() {  # listed LIST PATH [FORMAT]: LIST has a line "<stat FORMAT of PATH n
     W="${want}"$'\t'"$2" awk '$0 == ENVIRON["W"] { found = 1 } END { exit !found }' "$1"
 }
 
-remember() {  # remember LIST PATH...: LIST keeps each PATH's SEEN_KEY now; gone paths drop out
-    local list="$1" p size mtime ctime inode
+remember() {  # remember LIST ENTRY...: LIST keeps each ENTRY ("<SEEN_KEY><tab>PATH", the key taken
+    local list="$1" e p size mtime ctime inode  # before the scan); gone paths drop out
     local -A fresh=()
     shift
-    for p in "$@"; do fresh["${p}"]=1; done
+    for e in "$@"; do fresh["${e##*$'\t'}"]=1; done
     mkdir -p "${STATE_DIR}"
     {
         if [[ -f "${list}" ]]; then
@@ -205,9 +209,8 @@ remember() {  # remember LIST PATH...: LIST keeps each PATH's SEEN_KEY now; gone
                     || printf '%s\t%s\t%s\t%s\t%s\n' "${size}" "${mtime}" "${ctime}" "${inode}" "${p}"
             done < "${list}"
         fi
-        for p in "$@"; do
-            [[ "${p}" != *$'\n'* && "${p}" != *$'\t'* && -f "${p}" ]] || continue
-            printf '%s\t%s\n' "$(stat --printf "${SEEN_KEY}" -- "${p}")" "${p}"
+        for e in "$@"; do
+            [[ ! -f "${e##*$'\t'}" ]] || printf '%s\n' "${e}"
         done
     } > "${list}.new" && mv -f "${list}.new" "${list}"
 }
@@ -387,13 +390,13 @@ wait_quiet() {  # wait until nothing in WATCH_DIR changed for QUIET_SECS, at mos
     local deadline cut  # returns 1 when MAX_WAIT_SECS ran out first
     (( QUIET_SECS > 0 )) || return 0
     deadline=$(( $(date +%s) + MAX_WAIT_SECS ))
-    while (( $(date +%s) < deadline )); do
+    while :; do
         # ctime only: the kernel sets it to now on every change; an mtime can be any date.
         cut=$(( $(date +%s) - QUIET_SECS ))
         [[ -n "$(find "${WATCH_DIR}" -newerct "@${cut}" -print -quit 2>/dev/null)" ]] || return 0
-        sleep 1
+        sleep 1  # before giving up too: scan-new calls this again while a file is busy
+        (( $(date +%s) < deadline )) || return 1
     done
-    return 1
 }
 
 changed_since() {  # changed_since STAMP [CUT]: NUL-separated finished, non-empty files changed after
@@ -405,7 +408,7 @@ changed_since() {  # changed_since STAMP [CUT]: NUL-separated finished, non-empt
 }
 
 scan_new() {  # files in ~/Downloads changed since the last real-time scan (partial downloads skipped)
-    local stamp="${STATE_DIR}/realtime.stamp" files f rc=0 r result cut busy
+    local stamp="${STATE_DIR}/realtime.stamp" files keys seen errs e i f rc=0 r result cut busy
     mkdir -p "${STATE_DIR}"
     [[ -d "${WATCH_DIR}" ]] || return 0
     trap '[[ -z "${NEXT_STAMP:-}" ]] || rm -f -- "${NEXT_STAMP}"' EXIT
@@ -416,9 +419,15 @@ scan_new() {  # files in ~/Downloads changed since the last real-time scan (part
         # Waited the longest: what is still being written waits until it settles (a later run).
         wait_quiet || cut=$(( $(date +%s) - QUIET_SECS ))
         NEXT_STAMP="$(mktemp "${STATE_DIR}/realtime.stamp.XXXXXX")"
-        files=()  # restored files and files scanned as they are now are skipped
+        files=() keys=()  # restored files and files scanned as they are now are skipped
         while IFS= read -r -d '' f; do
-            listed "${ALLOWLIST}" "${f}" || listed "${SEEN}" "${f}" "${SEEN_KEY}" || files+=("${f}")
+            if listed "${ALLOWLIST}" "${f}" || listed "${SEEN}" "${f}" "${SEEN_KEY}"; then continue; fi
+            files+=("${f}")
+            # Its key now, before the scanner opens it: a file replaced or rewritten during the scan
+            # must not be recorded as scanned. A name with a tab or line break cannot be recorded.
+            e=""
+            [[ "${f}" == *$'\n'* || "${f}" == *$'\t'* ]] || e="$(stat --printf "${SEEN_KEY}" -- "${f}" 2>/dev/null)" || e=""
+            keys+=("${e}")
         done < <(changed_since "${stamp}" "${cut}")
         busy=""
         [[ -z "${cut}" ]] || busy="$(find "${WATCH_DIR}" -type f -newerct "@${cut}" ! -name '.*' -print -quit)"
@@ -431,7 +440,17 @@ scan_new() {  # files in ~/Downloads changed since the last real-time scan (part
                 rm -f "${NEXT_STAMP}"  # the stamp stays: the next change tries these files again
                 return "${rc}"
             fi
-            [[ "${result}" == incomplete ]] || remember "${SEEN}" "${files[@]}"
+            # Recorded as scanned: every file but those the scanner could not read (an "incomplete"
+            # scan), which are tried again at the next change.
+            mapfile -t errs < <(grep -E ' ERROR$' "${STATE_DIR}/realtime.log" || true)
+            seen=()
+            for i in "${!files[@]}"; do
+                f="${files[i]}"
+                [[ -n "${keys[i]}" && -r "${f}" ]] || continue
+                for e in "${errs[@]}"; do [[ "${e}" != "${f}: "* ]] || continue 2; done
+                seen+=("${keys[i]}"$'\t'"${f}")
+            done
+            remember "${SEEN}" "${seen[@]}"
         fi
         if [[ -n "${busy}" ]]; then
             rm -f "${NEXT_STAMP}"  # the stamp stays until what was left out has settled and is scanned

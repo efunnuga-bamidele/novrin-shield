@@ -289,8 +289,8 @@ PlasmoidItem {
         store: root
         // In its own window: an app with a sidebar. In the tray: a compact popup.
         Layout.preferredWidth: root.windowed ? Kirigami.Units.gridUnit * 54 : Kirigami.Units.gridUnit * 22
-        Layout.preferredHeight: root.windowed ? Kirigami.Units.gridUnit * 36 : Math.max(Kirigami.Units.gridUnit * 14, implicitHeight)
+        Layout.preferredHeight: root.windowed ? Kirigami.Units.gridUnit * 36 : implicitHeight
         Layout.minimumWidth: root.windowed ? Kirigami.Units.gridUnit * 52 : Kirigami.Units.gridUnit * 18
-        Layout.minimumHeight: root.windowed ? Kirigami.Units.gridUnit * 34 : Kirigami.Units.gridUnit * 12
+        Layout.minimumHeight: root.windowed ? Kirigami.Units.gridUnit * 34 : implicitHeight
     }
 }

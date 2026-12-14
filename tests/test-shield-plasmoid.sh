@@ -73,8 +73,8 @@ process.exit(bad.length ? 1 : 0);
 JS
 result "score colours: green from 80, amber 50 to 79, red below 50" $?
 grep -q 'isMask: true' "${UI}/main.qml" && grep -q 'color: root.scoreColor(root.score)' "${UI}/main.qml" \
-    && grep -q 'strokeColor: view.store.scoreColor(view.store.score)' "${UI}/FullView.qml"
-result "the tray icon and the ring take the score's colour" $?
+    && python3 -c 'import sys,re; s=open(sys.argv[1]).read(); p=s[s.index("Tray popup: compact"):s.index("Window: the app")]; sys.exit(0 if re.search(r"Kit\.ScoreRing \{[^}]*score: view\.store\.score", p) else 1)' "${UI}/FullView.qml"
+result "the tray icon takes the score's colour; the tray popup shows the score on the kit's ring" $?
 
 # Deleting a quarantined file and turning USB protection on start only from their dialogs.
 python3 - "${UI}" <<'PY'
@@ -147,9 +147,8 @@ result "colours: no hard-coded colour literals (the view and its kit) outside th
 # widget's QML string literals and comments. Code is not checked, so property access on parsed CLI
 # data (entry.threat, usb.protection) stays allowed. The one exemption is the proper name Secure
 # Boot, which the score's secure_boot check reports.
-# STEP2_PENDING: FullView.qml still carries the old wording in its Settings pages, tray popup and their
-# helpers (step 2a rewrote Home); the step-2b rewrite of those empties this list.
-STEP2_PENDING=(FullView.qml)
+# STEP2_PENDING: files left out while the new look's rewrite was under way; none now.
+STEP2_PENDING=()
 python3 - "${UI}" "${STEP2_PENDING[@]}" <<'PY2'
 import pathlib, re, sys
 ui = pathlib.Path(sys.argv[1]); pending = set(sys.argv[2:])

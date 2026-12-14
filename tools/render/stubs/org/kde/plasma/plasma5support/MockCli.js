@@ -8,6 +8,7 @@
 //   running-dns  the same, with dns status answered: only the score is held back
 //   done     mixed: firewall and USB OK; DNS not encrypted, updates off and hardening missing need
 //            attention; Secure Boot could not be checked (unknown); score 58
+//   lists    as done, with a file in quarantine and a blocked USB device (the Settings lists)
 // Changes (scan, realtime, firewall mode, …) answer exit 0 with nothing: nothing happens in a render.
 .pragma library
 
@@ -50,6 +51,8 @@ function answer(state, source) {
     const cmd = a.slice(1).join(" ");
     if (a[0] === "novrin-shield") {
         if (cmd === "av-status") return ok(kv(idle ? avIdle : avDone));
+        if (state === "lists" && cmd === "quarantine list")
+            return ok("q1\t2026-12-12T09:30:00\tEicar-Test-Signature\t/home/demo/Downloads/invoice-2026.pdf.exe\n");
         return ok("");  // quarantine list (empty), scans, realtime, …
     }
     if (a[0] !== "novrin-shield-net") return ok("");  // pkexec changes, plasmawindowed
@@ -59,6 +62,6 @@ function answer(state, source) {
     if (cmd === "firewall status") return ok(kv(firewall));
     if (cmd === "dns status") return ok(kv(dns));
     if (cmd === "usb status") return ok(kv({ protection: idle ? "off" : "on", enabled: idle ? "no" : "yes", rules: idle ? "0" : "4" }));
-    if (cmd === "usb blocked") return ok("");
+    if (cmd === "usb blocked") return ok(state === "lists" ? "7\t1234:5678\tKingston DataTraveler\n" : "");
     return ok("");
 }

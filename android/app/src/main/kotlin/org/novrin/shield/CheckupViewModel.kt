@@ -11,7 +11,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.novrin.shield.checkup.Checkup
-import org.novrin.shield.facts.DeviceFactsReader
+import org.novrin.shield.checkup.DeviceFacts
 import org.novrin.shield.ui.RunState
 import org.novrin.shield.ui.revealSteps
 
@@ -24,13 +24,13 @@ class CheckupViewModel : ViewModel() {
         private set
     private var job: Job? = null
 
-    /** [motion] off skips the waits between steps; the order is kept. */
-    fun run(reader: DeviceFactsReader, motion: Boolean) {
+    /** [read] gets the facts (off the main thread); [motion] off skips the waits between steps, the order is kept. */
+    fun run(read: () -> DeviceFacts, motion: Boolean) {
         if (state.running) return
         val previous = state.report
         state = RunState(report = previous, running = true)
         job = viewModelScope.launch {
-            val report = withContext(Dispatchers.Default) { Checkup.run(reader.read()) }
+            val report = withContext(Dispatchers.Default) { Checkup.run(read()) }
             for ((step, waitMs) in revealSteps(report, motion)) {
                 if (waitMs > 0) delay(waitMs)
                 state = step.copy(report = previous)

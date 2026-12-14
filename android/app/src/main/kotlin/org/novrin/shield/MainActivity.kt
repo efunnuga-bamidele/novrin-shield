@@ -35,7 +35,7 @@ class MainActivity : ComponentActivity() {
                 val motion = LocalMotion.current
                 ShieldApp(
                     checkup.state,
-                    onCheck = { checkup.run(reader, motion) },
+                    onCheck = { checkup.run({ reader.read() }, motion) },
                     onStop = checkup::stop,
                     initialSelection = initialSelection,
                 )

@@ -4,13 +4,14 @@ import android.os.Looper
 import java.time.Duration
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.novrin.shield.facts.DeviceFactsReader
+import org.novrin.shield.checkup.Checkup
+import org.novrin.shield.checkup.allOk
+import org.novrin.shield.ui.RunState
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
@@ -18,7 +19,11 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class CheckupViewModelTest {
-    private val reader = DeviceFactsReader(RuntimeEnvironment.getApplication())
+    /** The first read finds every check OK; every later read finds Developer options on. */
+    private val firstFacts = allOk()
+    private val laterFacts = allOk().copy(developerOptions = true)
+    private var reads = 0
+    private val read = { if (reads++ == 0) firstFacts else laterFacts }
 
     /** Lets the facts read (on Dispatchers.Default) come back and the main looper run what is due. */
     private fun settle(vm: CheckupViewModel, until: () -> Boolean) {
@@ -31,23 +36,26 @@ class CheckupViewModelTest {
     }
 
     @Test
-    fun `Stop ends a run and keeps the previous report`() {
-        val vm = CheckupViewModel()
-        vm.run(reader, motion = false)
-        settle(vm) { !vm.state.running }
-        val first = vm.state.report
-        assertNotNull(first)
+    fun `Stop ends a run and keeps the previous report, and the stopped run's report never appears`() {
+        val first = Checkup.run(firstFacts)
+        val later = Checkup.run(laterFacts)
+        assertNotEquals("the two reads must differ for this test to mean anything", first, later)
 
-        vm.run(reader, motion = true)
+        val vm = CheckupViewModel()
+        vm.run(read, motion = false)
+        settle(vm) { !vm.state.running }
+        assertEquals(first, vm.state.report)
+
+        vm.run(read, motion = true)
         settle(vm) { vm.state.active >= 0 }
         assertTrue(vm.state.running)
+        assertEquals(2, reads)
         vm.stop()
-        assertFalse(vm.state.running)
-        assertEquals(first, vm.state.report)
+        assertEquals(RunState(report = first), vm.state)
 
-        // The stopped run never comes back.
+        // The stopped run never comes back: not its steps, not its report.
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(30))
-        assertFalse(vm.state.running)
-        assertEquals(first, vm.state.report)
+        assertEquals(RunState(report = first), vm.state)
+        assertNotEquals(later, vm.state.report)
     }
 }

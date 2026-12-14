@@ -77,6 +77,32 @@ class ShieldScreenBehaviourTest {
         rule.onNodeWithText("Why it matters").assertExists()
     }
 
+    /** The active card, from its overline to its last item line, lies inside the scrolling rows. */
+    private fun assertActiveCardVisible(overline: String, lastLine: String) {
+        val rows = rule.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)).fetchSemanticsNode()
+        val top = rule.onNodeWithText(overline).fetchSemanticsNode()
+        val bottom = rule.onNodeWithText(lastLine).fetchSemanticsNode()
+        val viewTop = rows.positionInRoot.y
+        val viewBottom = viewTop + rows.size.height
+        assertTrue("card top ${top.positionInRoot.y} above the rows' top $viewTop", top.positionInRoot.y >= viewTop - 1)
+        val cardBottom = bottom.positionInRoot.y + bottom.size.height
+        assertTrue("card bottom $cardBottom below the rows' bottom $viewBottom", cardBottom <= viewBottom + 1)
+    }
+
+    @Test
+    @Config(qualifiers = "w390dp-h700dp-xxhdpi")
+    fun `on a short phone the last check's active card is scrolled fully into view`() {
+        show(Samples.running(Samples.mixed, 7, resolved = true))
+        assertActiveCardVisible("CHECK 8 OF 8", "Android did not let the check-up read this.")
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h360dp-land-xxhdpi")
+    fun `in landscape the last check's active card fits and is fully in view`() {
+        show(Samples.running(Samples.mixed, 7, resolved = true))
+        assertActiveCardVisible("CHECK 8 OF 8", "Android did not let the check-up read this.")
+    }
+
     private fun assertTouchTargets(min: Int) {
         val clickable = SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick)
         val nodes = rule.onAllNodes(clickable).fetchSemanticsNodes()

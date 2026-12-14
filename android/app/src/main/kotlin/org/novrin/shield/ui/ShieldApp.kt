@@ -48,6 +48,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -219,8 +221,9 @@ private val ACTIVE_HEIGHT = 280.dp
 private val MIN_ROW_HEIGHT = 44.dp
 
 /**
- * One row per check, the active one a [ACTIVE_HEIGHT] card. Heights spring as the card moves on
- * (tokens: layout 750 ms spring), instantly without motion.
+ * One row per check, the active one a [ACTIVE_HEIGHT] card (no taller than the screen allows). Heights
+ * spring as the card moves on (tokens: layout 750 ms spring), instantly without motion. On a short
+ * screen the rows scroll, and each new active card is scrolled fully into view.
  */
 @Composable
 private fun RunningRows(state: RunState, modifier: Modifier) {
@@ -228,12 +231,25 @@ private fun RunningRows(state: RunState, modifier: Modifier) {
     BoxWithConstraints(modifier.padding(bottom = 8.dp)) {
         val n = CheckId.entries.size
         val gap = NovrinSpace.TileGap
-        val rowHeight = ((maxHeight - ACTIVE_HEIGHT - gap * (n - 1)) / (n - 1)).coerceAtLeast(MIN_ROW_HEIGHT)
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(gap)) {
+        val activeHeight = ACTIVE_HEIGHT.coerceAtMost(maxHeight)
+        val rowHeight = ((maxHeight - activeHeight - gap * (n - 1)) / (n - 1)).coerceAtLeast(MIN_ROW_HEIGHT)
+        val scroll = rememberScrollState()
+        val density = LocalDensity.current
+        LaunchedEffect(state.active) {
+            if (state.active < 0) return@LaunchedEffect
+            // Where the card will be once the heights settle: the least scroll that shows all of it.
+            val (top, bottom, viewport) = with(density) {
+                val top = ((rowHeight + gap) * state.active).roundToPx()
+                Triple(top, top + activeHeight.roundToPx(), maxHeight.roundToPx())
+            }
+            val target = scroll.value.coerceIn(bottom - viewport, top)
+            if (motion) scroll.animateScrollTo(target, spring(stiffness = 300f)) else scroll.scrollTo(target)
+        }
+        Column(Modifier.fillMaxSize().verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(gap)) {
             CheckId.entries.forEachIndexed { i, id ->
                 val active = i == state.active
                 val height by animateDpAsState(
-                    if (active) ACTIVE_HEIGHT else rowHeight,
+                    if (active) activeHeight else rowHeight,
                     motionSpec(motion, spring(dampingRatio = .65f, stiffness = 300f)),
                     label = "row height",
                 )
@@ -274,16 +290,39 @@ private fun ActiveCard(state: RunState, modifier: Modifier) {
             Spacer(Modifier.height(4.dp))
             val name = stringResource(titleRes(r.id)).replaceFirstChar { it.lowercase() }
             Text(stringResource(R.string.checking_name, name), Modifier.widthIn(max = 210.dp), style = NovrinType.TileHeadline)
-            Spacer(Modifier.weight(1f))
             val lines = when {
                 !state.activeResolved -> listOf(DotStatus.Checking to stringResource(titleRes(r.id)))
                 r.apps.isNotEmpty() -> r.apps.take(3).map { dotFor(r.status) to it.app.label }
                 else -> listOf(dotFor(r.status) to checkLine(r))
             }
-            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            LinesThatFit(Modifier.weight(1f).fillMaxWidth()) {
                 lines.forEachIndexed { k, (dot, text) ->
                     ItemLine(dot, text, Modifier.staggeredIn(k, state.active to state.activeResolved))
                 }
+            }
+        }
+    }
+}
+
+/**
+ * The active card's item lines, 5 dp apart at the bottom of the room left: on a short card (a phone in
+ * landscape) only the lines that fit whole are shown, never one cut in half.
+ */
+@Composable
+private fun LinesThatFit(modifier: Modifier, content: @Composable () -> Unit) {
+    Layout(content, modifier) { measurables, constraints ->
+        val gap = 5.dp.roundToPx()
+        val placeables = measurables.map { it.measure(constraints.copy(minHeight = 0)) }
+        var used = 0
+        val shown = placeables.takeWhile { p ->
+            val next = used + (if (used > 0) gap else 0) + p.height
+            (next <= constraints.maxHeight).also { if (it) used = next }
+        }
+        layout(constraints.maxWidth, constraints.maxHeight) {
+            var y = constraints.maxHeight - used
+            for (p in shown) {
+                p.place(0, y)
+                y += p.height + gap
             }
         }
     }

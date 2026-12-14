@@ -43,6 +43,15 @@ class ShieldScreensTest {
 
     @Test fun doneFont13() = shot("done-font13", done, fontScale = 1.3f)
 
+    /** A real phone's body is about 556 dp between the system bars; this one is shorter. */
+    @Test
+    @Config(qualifiers = "w390dp-h700dp-xxhdpi")
+    fun running8Short() = shot("running-8-short", Samples.running(Samples.mixed, 7, resolved = true))
+
+    @Test
+    @Config(qualifiers = "w800dp-h360dp-land-xxhdpi")
+    fun running8Landscape() = shot("running-8-landscape", Samples.running(Samples.mixed, 7, resolved = true))
+
     @Test
     @Config(qualifiers = "w1280dp-h800dp-xhdpi")
     fun tablet() = shot("tablet", done, CheckId.INSTALL_APPS.name)

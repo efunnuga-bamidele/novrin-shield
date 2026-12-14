@@ -20,6 +20,7 @@ fake() {  # fake NAME < body: a stand-in that logs its arguments, then runs the 
 }
 cat > "${WORK}/scanner" <<'BODY'
 [[ "$1" == --version ]] && { echo "ClamAV 1.4.1/27480/Wed Dec 10 09:00:00 2026"; exit 0; }
+[[ -f "${WORK}/oom" ]] && kill -9 $$  # killed before it reports, as the scan units' memory limit would
 found=0; n=0
 for arg in "$@"; do
     [[ "${arg}" == "${WORK}"/* ]] || continue
@@ -206,6 +207,80 @@ sleep 1; printf '%s' "${EICAR}" >> "${HOME}/Downloads/new.exe"
 shield scan-new >/dev/null
 [[ ! -e "${HOME}/Downloads/new.exe" ]] && grep -q "clamscan .*${HOME}/Downloads/new.exe" "${LOG}"
 result "scan-new scans a restored file again once it is modified" $?
+
+# --- real-time scans only what is new and finished ------------------------------------------
+rm -rf "${HOME}/Downloads"; mkdir -p "${HOME}/Downloads"
+mkdir -p "${STATE}"; touch "${STATE}/realtime.stamp"; sleep 1
+echo "clean" > "${HOME}/Downloads/report.pdf"
+shield scan-new >/dev/null
+sleep 1; chmod 0600 "${HOME}/Downloads/report.pdf"
+: > "${LOG}"
+shield scan-new >/dev/null
+! grep -q 'clamscan' "${LOG}"; result "scan-new does not scan again a file scanned as it is now (only its mode changed)" $?
+
+# Firefox at a download's start: an empty placeholder and the .part file it is written to.
+: > "${HOME}/Downloads/setup.exe"
+printf '%s' "${EICAR}" > "${HOME}/Downloads/setup.exe.part"
+: > "${LOG}"
+shield scan-new >/dev/null
+! grep -q 'clamscan' "${LOG}"; result "scan-new starts no scanner for a download just begun (empty placeholder, .part)" $?
+
+# The download finishes while scan-new waits for Downloads to be quiet: scanned in that same run.
+rm -f "${HOME}/Downloads/setup.exe" "${HOME}/Downloads/setup.exe.part"
+sleep 1; touch "${STATE}/realtime.stamp"; sleep 1
+: > "${HOME}/Downloads/setup.exe"
+printf '%s' "${EICAR}" > "${HOME}/Downloads/setup.exe.part"
+: > "${LOG}"
+NOVRIN_SHIELD_QUIET_SECS=2 shield scan-new >/dev/null &
+pid=$!
+for _ in 1 2 3; do sleep 0.7; echo "more bytes" >> "${HOME}/Downloads/setup.exe.part"; done
+mv -f "${HOME}/Downloads/setup.exe.part" "${HOME}/Downloads/setup.exe"
+wait "${pid}"
+if [[ ! -e "${HOME}/Downloads/setup.exe" ]] && grep -q "clamscan .*${HOME}/Downloads/setup.exe$" "${LOG}" \
+    && ! grep -q 'setup.exe.part' "${LOG}"; then rc=0; else rc=1; fi
+result "a download finishing while scan-new waits is scanned once complete, never as .part" "${rc}"
+
+# A burst of saves, the next one before Downloads has been quiet for the debounce time: one scan.
+sleep 1; touch "${STATE}/realtime.stamp"; sleep 1
+echo one > "${HOME}/Downloads/burst-1.txt"
+: > "${LOG}"
+NOVRIN_SHIELD_QUIET_SECS=2 shield scan-new >/dev/null &
+pid=$!
+sleep 1; echo two > "${HOME}/Downloads/burst-2.txt"
+sleep 1; echo three > "${HOME}/Downloads/burst-3.txt"
+wait "${pid}"
+line="$(grep '^clamscan ' "${LOG}")"
+if [[ "$(grep -c '^clamscan ' "${LOG}")" -eq 1 && "${line}" == *burst-1.txt* && "${line}" == *burst-2.txt* \
+    && "${line}" == *burst-3.txt* ]]; then rc=0; else rc=1; fi
+result "a burst of new files is one scan, all of them in one scanner run" "${rc}"
+
+# The scanner killed for lack of memory: reported, never a pass, and the files are tried again.
+sleep 1; touch "${STATE}/realtime.stamp"; sleep 1
+printf '%s' "${EICAR}" > "${HOME}/Downloads/big.iso"
+touch "${WORK}/oom"; : > "${LOG}"
+err="$(shield scan-new 2>&1 >/dev/null)"; rc=$?
+rm -f "${WORK}/oom"
+if [[ "${rc}" -eq 2 && "${err}" == *"scan skipped: not enough memory"* ]] && grep -qx 'result=error' "${STATE}/last-realtime" \
+    && grep -q '^notify-send .*Scan skipped: not enough memory' "${LOG}"; then rc=0; else rc=1; fi
+result "a scanner killed for memory: exit 2, 'scan skipped: not enough memory', a notification" "${rc}"
+: > "${LOG}"
+shield scan-new >/dev/null
+[[ ! -e "${HOME}/Downloads/big.iso" ]] && grep -q "clamscan .*${HOME}/Downloads/big.iso" "${LOG}"
+result "after a scan skipped for memory, scan-new tries those files again" $?
+
+# --- the scan units: memory limits and the real-time debounce ---------------------------------
+UNITS="${HERE}/../linux/systemd"
+missing=""
+for u in novrin-shield-realtime.service novrin-shield-scan.service; do
+    for want in MemoryHigh=1200M MemoryMax=1600M OOMPolicy=continue OOMScoreAdjust=1000; do
+        grep -qx "${want}" "${UNITS}/${u}" || missing+=" ${u}:${want}"
+    done
+done
+if [[ -z "${missing}" ]]; then rc=0; else rc=1; fi
+result "both scan services cap memory and give way first (missing:${missing:- none})" "${rc}"
+grep -qx 'Environment=NOVRIN_SHIELD_QUIET_SECS=10 NOVRIN_SHIELD_MAX_WAIT_SECS=300' "${UNITS}/novrin-shield-realtime.service" \
+    && grep -qx 'Type=oneshot' "${UNITS}/novrin-shield-realtime.service"
+result "the real-time service waits for 10 quiet seconds (at most 300) and runs one at a time" $?
 
 # --- a crafted file name cannot get another file quarantined ----------------------------------
 # A folder named "x<line break>" holding <HOME>/Documents/thesis.pdf: the scanner's verdict on the

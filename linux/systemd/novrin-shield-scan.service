@@ -14,3 +14,16 @@ SuccessExitStatus=1
 Nice=19
 IOSchedulingClass=idle
 CPUWeight=idle
+# Memory: clamscan loads the whole signature database, about 1 GB (journal peaks 965 MB-1 GB,
+# page cache of the database files included). Above MemoryHigh the kernel reclaims from this scan
+# and slows it, not the desktop; 1200M leaves room for the database to grow. At MemoryMax the
+# kernel kills the scanner, inside this unit only; OOMPolicy=continue keeps the script alive to
+# report "scan skipped: not enough memory" (notification, log, exit 2: a failed unit), never a
+# pass. OOMScoreAdjust=1000 makes the scanner the kernel's first choice when the whole system runs
+# out. No ManagedOOM*= here: ManagedOOMPreference= only has avoid and omit (nothing to mark a unit
+# as first to go), and ManagedOOMMemoryPressure=kill picks a descendant cgroup, which a service
+# with no children lacks; systemd-oomd's policy on user@.service still covers this unit.
+MemoryHigh=1200M
+MemoryMax=1600M
+OOMPolicy=continue
+OOMScoreAdjust=1000

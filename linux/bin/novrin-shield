@@ -23,9 +23,12 @@
 # Only then does it list what to scan: files changed since its last run that are not partial
 # downloads (*.part, *.crdownload, *.download), not empty (a browser's placeholder), not allowlisted
 # and not already scanned as they are now (~/.local/state/novrin-shield/realtime.seen: size, mtime,
-# path). With nothing on that list, no scanner starts (it loads about 1 GB of signatures).
-# A scanner killed before it finished (as the memory limit of the scan units does) is reported as
-# "scan skipped: not enough memory", by notification too; scan-new then tries those files again.
+# ctime, inode, path; a file replaced or rewritten since has a new ctime or inode). With nothing on
+# that list, no scanner starts (it loads about 1 GB of signatures). Quiet is judged by ctime, which
+# the kernel sets, so a file dated in the future cannot hold the wait. When the wait reaches its
+# limit, files changed within the last NOVRIN_SHIELD_QUIET_SECS are left out until they settle.
+# A scanner killed (as the memory limit of the scan units does) is reported as "scan skipped: not
+# enough memory", by notification too, even after a verdict; scan-new then tries those files again.
 # Only a file the scanner names that is a regular file of this person, inside what was scanned, is
 # moved. A path with a line break in it is reported as suspicious and never quarantined: its name
 # spreads over several lines of the scanner's output, which could read as a verdict on another file.
@@ -177,30 +180,34 @@ allow() {  # allow PATH: scan-new skips PATH while its size and mtime stay as th
     } > "${ALLOWLIST}.new" && mv -f "${ALLOWLIST}.new" "${ALLOWLIST}"
 }
 
-listed() {  # listed LIST PATH: LIST has PATH with the size and mtime it has now
+SEEN_KEY='%s\t%Y\t%.9Z\t%i'  # realtime.seen: size, mtime, ctime (to the ns), inode, then the path
+
+listed() {  # listed LIST PATH [FORMAT]: LIST has a line "<stat FORMAT of PATH now><tab>PATH"
     [[ -f "$1" ]] || return 1
     local want
-    want="$(stat --printf '%s\t%Y' -- "$2" 2>/dev/null)" || return 1
-    # Paths go in through the environment: awk -v would expand backslashes in them.
-    P="$2" W="${want}" awk -F'\t' '$3 == ENVIRON["P"] && ($1 "\t" $2) == ENVIRON["W"] { found = 1 }
-        END { exit !found }' "$1"
+    want="$(stat --printf "${3:-%s\t%Y}" -- "$2" 2>/dev/null)" || return 1
+    # Paths go in through the environment: awk -v would expand backslashes in them. A whole line
+    # must match, so a line in another format (an older realtime.seen) never does.
+    W="${want}"$'\t'"$2" awk '$0 == ENVIRON["W"] { found = 1 } END { exit !found }' "$1"
 }
 
-remember() {  # remember LIST PATH...: LIST keeps each PATH's size and mtime now; gone paths drop out
-    local list="$1" p size mtime
+remember() {  # remember LIST PATH...: LIST keeps each PATH's SEEN_KEY now; gone paths drop out
+    local list="$1" p size mtime ctime inode
     local -A fresh=()
     shift
     for p in "$@"; do fresh["${p}"]=1; done
     mkdir -p "${STATE_DIR}"
     {
         if [[ -f "${list}" ]]; then
-            while IFS=$'\t' read -r size mtime p; do
-                [[ -n "${fresh["${p}"]:-}" || ! -f "${p}" ]] || printf '%s\t%s\t%s\n' "${size}" "${mtime}" "${p}"
+            # An older line (size, mtime, path) leaves p empty and drops out.
+            while IFS=$'\t' read -r size mtime ctime inode p; do
+                [[ -z "${p}" || -n "${fresh["${p}"]:-}" || ! -f "${p}" ]] \
+                    || printf '%s\t%s\t%s\t%s\t%s\n' "${size}" "${mtime}" "${ctime}" "${inode}" "${p}"
             done < "${list}"
         fi
         for p in "$@"; do
             [[ "${p}" != *$'\n'* && "${p}" != *$'\t'* && -f "${p}" ]] || continue
-            printf '%s\t%s\n' "$(stat --printf '%s\t%Y' -- "${p}")" "${p}"
+            printf '%s\t%s\n' "$(stat --printf "${SEEN_KEY}" -- "${p}")" "${p}"
         done
     } > "${list}.new" && mv -f "${list}.new" "${list}"
 }
@@ -324,7 +331,9 @@ run_scan() {  # run_scan KIND SUMMARY-FILE LOG-FILE TARGET...: scan, quarantine,
         fi
     done < <(grep -E ' FOUND$' "${log}" || true)
     scanned="$(sed -n 's/^Scanned files: //p' "${log}" | head -n 1)"
-    if (( found > 0 )); then
+    if (( rc == 128 + 9 )); then
+        result=error        # killed: what it never reached is unchecked, whatever it reported
+    elif (( found > 0 )); then
         result=infected
     elif (( rc == 0 )); then
         result=clean
@@ -375,51 +384,63 @@ scan() {
 }
 
 wait_quiet() {  # wait until nothing in WATCH_DIR changed for QUIET_SECS, at most MAX_WAIT_SECS
-    local deadline cut
+    local deadline cut  # returns 1 when MAX_WAIT_SECS ran out first
     (( QUIET_SECS > 0 )) || return 0
     deadline=$(( $(date +%s) + MAX_WAIT_SECS ))
     while (( $(date +%s) < deadline )); do
+        # ctime only: the kernel sets it to now on every change; an mtime can be any date.
         cut=$(( $(date +%s) - QUIET_SECS ))
-        [[ -n "$(find "${WATCH_DIR}" \( -newermt "@${cut}" -o -newerct "@${cut}" \) -print -quit 2>/dev/null)" ]] \
-            || return 0
+        [[ -n "$(find "${WATCH_DIR}" -newerct "@${cut}" -print -quit 2>/dev/null)" ]] || return 0
         sleep 1
     done
+    return 1
 }
 
-changed_since() {  # changed_since STAMP: NUL-separated finished, non-empty files changed after STAMP
-    local age=(-mmin -10)  # no stamp yet: the last 10 minutes
+changed_since() {  # changed_since STAMP [CUT]: NUL-separated finished, non-empty files changed after
+    local age=(-mmin -10) busy=()  # STAMP (no stamp yet: the last 10 minutes), none changed after CUT
     [[ -f "$1" ]] && age=(\( -newer "$1" -o -cnewer "$1" \))
-    find "${WATCH_DIR}" -type f ! -empty "${age[@]}" \
+    [[ -z "${2:-}" ]] || busy=(! -newerct "@$2")
+    find "${WATCH_DIR}" -type f ! -empty "${age[@]}" "${busy[@]}" \
         ! -name '*.part' ! -name '*.crdownload' ! -name '*.download' ! -name '.*' -print0
 }
 
 scan_new() {  # files in ~/Downloads changed since the last real-time scan (partial downloads skipped)
-    local stamp="${STATE_DIR}/realtime.stamp" next files f rc=0 r result
+    local stamp="${STATE_DIR}/realtime.stamp" files f rc=0 r result cut busy
     mkdir -p "${STATE_DIR}"
     [[ -d "${WATCH_DIR}" ]] || return 0
+    trap '[[ -z "${NEXT_STAMP:-}" ]] || rm -f -- "${NEXT_STAMP}"' EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
     while :; do
-        wait_quiet
-        next="$(mktemp "${STATE_DIR}/realtime.stamp.XXXXXX")"
+        cut=""
+        # Waited the longest: what is still being written waits until it settles (a later run).
+        wait_quiet || cut=$(( $(date +%s) - QUIET_SECS ))
+        NEXT_STAMP="$(mktemp "${STATE_DIR}/realtime.stamp.XXXXXX")"
         files=()  # restored files and files scanned as they are now are skipped
         while IFS= read -r -d '' f; do
-            listed "${ALLOWLIST}" "${f}" || listed "${SEEN}" "${f}" || files+=("${f}")
-        done < <(changed_since "${stamp}")
+            listed "${ALLOWLIST}" "${f}" || listed "${SEEN}" "${f}" "${SEEN_KEY}" || files+=("${f}")
+        done < <(changed_since "${stamp}" "${cut}")
+        busy=""
+        [[ -z "${cut}" ]] || busy="$(find "${WATCH_DIR}" -type f -newerct "@${cut}" ! -name '.*' -print -quit)"
         if (( ${#files[@]} )); then
             r=0
             run_scan realtime "${STATE_DIR}/last-realtime" "${STATE_DIR}/realtime.log" "${files[@]}" || r=$?
             (( r <= rc )) || rc="${r}"
             result="$(sed -n 's/^result=//p' "${STATE_DIR}/last-realtime")"
             if [[ "${result}" == error ]]; then
-                rm -f "${next}"  # the stamp stays: the next change tries these files again
+                rm -f "${NEXT_STAMP}"  # the stamp stays: the next change tries these files again
                 return "${rc}"
             fi
             [[ "${result}" == incomplete ]] || remember "${SEEN}" "${files[@]}"
         fi
-        mv -f "${next}" "${stamp}"
+        if [[ -n "${busy}" ]]; then
+            rm -f "${NEXT_STAMP}"  # the stamp stays until what was left out has settled and is scanned
+            continue
+        fi
+        mv -f "${NEXT_STAMP}" "${stamp}"
         # The path unit does not watch while this runs: look again for anything changed meanwhile,
-        # a download still being written included.
-        [[ -n "$(find "${WATCH_DIR}" -type f \( -newer "${stamp}" -o -cnewer "${stamp}" \) ! -name '.*' \
-            -print -quit)" ]] || break
+        # a download still being written included (by ctime: an mtime can be in the future).
+        [[ -n "$(find "${WATCH_DIR}" -type f -cnewer "${stamp}" ! -name '.*' -print -quit)" ]] || break
     done
     return "${rc}"
 }

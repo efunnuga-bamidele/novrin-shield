@@ -23,7 +23,9 @@ CPUWeight=idle
 # out. No ManagedOOM*= here: ManagedOOMPreference= only has avoid and omit (nothing to mark a unit
 # as first to go), and ManagedOOMMemoryPressure=kill picks a descendant cgroup, which a service
 # with no children lacks; systemd-oomd's policy on user@.service still covers this unit.
+# MemorySwapMax=0: no swap (zram included) for the scanner, so MemoryMax is where it stops.
 MemoryHigh=1200M
 MemoryMax=1600M
+MemorySwapMax=0
 OOMPolicy=continue
 OOMScoreAdjust=1000

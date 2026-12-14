@@ -21,6 +21,7 @@ fake() {  # fake NAME < body: a stand-in that logs its arguments, then runs the 
 cat > "${WORK}/scanner" <<'BODY'
 [[ "$1" == --version ]] && { echo "ClamAV 1.4.1/27480/Wed Dec 10 09:00:00 2026"; exit 0; }
 [[ -f "${WORK}/oom" ]] && kill -9 $$  # killed before it reports, as the scan units' memory limit would
+[[ -f "${WORK}/slow" ]] && sleep 2  # a scan that takes a while
 found=0; n=0
 for arg in "$@"; do
     [[ "${arg}" == "${WORK}"/* ]] || continue
@@ -32,6 +33,7 @@ for arg in "$@"; do
     done < <(find "${arg}" -type f -perm -u=r -print0)
 done
 [[ -f "${WORK}/extra-found" ]] && cat "${WORK}/extra-found"  # a verdict line a test plants
+[[ -f "${WORK}/oom-late" ]] && kill -9 $$  # killed after its verdicts, before it finished
 printf "\n----------- SCAN SUMMARY -----------\nScanned files: %s\nInfected files: %s\n" "${n}" "${found}"
 (( found == 0 )) || exit 1
 BODY
@@ -213,10 +215,10 @@ rm -rf "${HOME}/Downloads"; mkdir -p "${HOME}/Downloads"
 mkdir -p "${STATE}"; touch "${STATE}/realtime.stamp"; sleep 1
 echo "clean" > "${HOME}/Downloads/report.pdf"
 shield scan-new >/dev/null
-sleep 1; chmod 0600 "${HOME}/Downloads/report.pdf"
+touch -d '-1 hour' "${STATE}/realtime.stamp"  # listed again as changed since the last run
 : > "${LOG}"
 shield scan-new >/dev/null
-! grep -q 'clamscan' "${LOG}"; result "scan-new does not scan again a file scanned as it is now (only its mode changed)" $?
+! grep -q 'clamscan' "${LOG}"; result "scan-new does not scan again a file scanned as it is now" $?
 
 # Firefox at a download's start: an empty placeholder and the .part file it is written to.
 : > "${HOME}/Downloads/setup.exe"
@@ -268,16 +270,103 @@ shield scan-new >/dev/null
 [[ ! -e "${HOME}/Downloads/big.iso" ]] && grep -q "clamscan .*${HOME}/Downloads/big.iso" "${LOG}"
 result "after a scan skipped for memory, scan-new tries those files again" $?
 
+# Killed after it reported a threat: still an error. What it never reached is not remembered.
+D="${HOME}/Downloads"
+rm -rf "${D}"; mkdir -p "${D}"; sleep 1; touch "${STATE}/realtime.stamp"; sleep 1
+printf '%s' "${EICAR}" > "${D}/a-bad.exe"; echo clean > "${D}/b-unreached.exe"
+touch "${WORK}/oom-late"; : > "${LOG}"
+err="$(shield scan-new 2>&1 >/dev/null)"; rc=$?
+if [[ "${rc}" -eq 2 && "${err}" == *"scan skipped: not enough memory"* ]] && grep -qx 'result=error' "${STATE}/last-realtime" \
+    && grep -q '^notify-send .*Scan skipped: not enough memory' "${LOG}" \
+    && ! grep -q 'b-unreached.exe' "${STATE}/realtime.seen"; then rc=0; else rc=1; fi
+result "a scanner killed after a verdict: exit 2, 'scan skipped', nothing remembered as scanned" "${rc}"
+printf '%s' "${EICAR}" > "${D}/c-bad.exe"
+shield scan "${D}" >/dev/null 2>&1; rc=$?
+rm -f "${WORK}/oom-late"
+if [[ "${rc}" -eq 2 ]] && grep -qx 'result=error' "${STATE}/last-scan"; then rc=0; else rc=1; fi
+result "the weekly scan killed after a verdict: exit 2, result=error" "${rc}"
+
+# --- what real-time protection remembers as scanned ---------------------------------------------
+# A file replaced by another of the same size and mtime (mv over it; unzip, curl -R, wget -N and
+# cp -p keep the mtime) is a different file: scanned.
+rm -rf "${D}"; mkdir -p "${D}"; sleep 1; touch "${STATE}/realtime.stamp"; sleep 1
+SAME="$(printf '%*s' "${#EICAR}" '' | tr ' ' A)"  # as long as the EICAR string
+printf '%s' "${SAME}" > "${D}/tool.exe"; touch -d '2020-01-01 00:00' "${D}/tool.exe"
+shield scan-new >/dev/null
+printf '%s' "${EICAR}" > "${WORK}/tool.exe"; touch -d '2020-01-01 00:00' "${WORK}/tool.exe"
+mv -f "${WORK}/tool.exe" "${D}/tool.exe"
+: > "${LOG}"
+shield scan-new >/dev/null
+if [[ ! -e "${D}/tool.exe" ]] && grep -q "^clamscan .*${D}/tool.exe" "${LOG}"; then rc=0; else rc=1; fi
+result "scan-new scans a file replaced (mv) by one of the same size and mtime" "${rc}"
+
+printf '%s' "${SAME}" > "${D}/notes.bin"; touch -d '2020-01-01 00:00' "${D}/notes.bin"
+shield scan-new >/dev/null
+printf '%s' "${EICAR}" > "${D}/notes.bin"; touch -d '2020-01-01 00:00' "${D}/notes.bin"
+: > "${LOG}"
+shield scan-new >/dev/null
+if [[ ! -e "${D}/notes.bin" ]] && grep -q "^clamscan .*${D}/notes.bin" "${LOG}"; then rc=0; else rc=1; fi
+result "scan-new scans a file rewritten in place with the same size and mtime" "${rc}"
+
+# realtime.seen from 1.1.1 before this fix (size, mtime, path): such a line counts as not scanned.
+echo clean > "${D}/old-format.txt"
+shield scan-new >/dev/null
+printf '%s\t%s\t%s\n' "$(stat -c %s "${D}/old-format.txt")" "$(stat -c %Y "${D}/old-format.txt")" \
+    "${D}/old-format.txt" > "${STATE}/realtime.seen"
+touch -d '-1 hour' "${STATE}/realtime.stamp"
+: > "${LOG}"
+shield scan-new >/dev/null; rc=$?
+if [[ "${rc}" -eq 0 ]] && grep -q "^clamscan .*${D}/old-format.txt" "${LOG}" \
+    && grep -qP "^\d+\t\d+\t\d+\.\d{9}\t\d+\t${D}/old-format.txt$" "${STATE}/realtime.seen"; then rc=0; else rc=1; fi
+result "an older realtime.seen line counts as not scanned and is rewritten" "${rc}"
+
+# A file dated in the future: scanned once, and scan-new still ends.
+rm -rf "${D}"; mkdir -p "${D}"; sleep 1; touch "${STATE}/realtime.stamp"; sleep 1
+echo hi > "${D}/future.txt"; touch -d '+1 day' "${D}/future.txt"
+: > "${LOG}"
+NOVRIN_SHIELD_QUIET_SECS=1 NOVRIN_SHIELD_MAX_WAIT_SECS=3 timeout 20 bash "${SCRIPT}" scan-new >/dev/null; rc=$?
+first="$(grep -c "^clamscan .*future.txt" "${LOG}")"
+: > "${LOG}"
+NOVRIN_SHIELD_QUIET_SECS=1 NOVRIN_SHIELD_MAX_WAIT_SECS=3 timeout 20 bash "${SCRIPT}" scan-new >/dev/null
+again="$(grep -c "^clamscan .*future.txt" "${LOG}")"
+if [[ "${rc}" -eq 0 && "${first}" -eq 1 && "${again}" -eq 0 ]]; then rc=0; else rc=1; fi
+result "a file dated in the future is scanned once and does not keep scan-new running" "${rc}"
+
+# A file written in place for longer than the longest wait: the others are scanned at the limit,
+# that one once, when it has settled.
+rm -rf "${D}"; mkdir -p "${D}"; sleep 1; touch "${STATE}/realtime.stamp"; sleep 1
+echo finished > "${D}/done.txt"
+: > "${LOG}"
+( for _ in $(seq 16); do echo chunk >> "${D}/stream.bin"; sleep 0.3; done
+  printf '%s' "${EICAR}" >> "${D}/stream.bin" ) &
+writer=$!
+NOVRIN_SHIELD_QUIET_SECS=1 NOVRIN_SHIELD_MAX_WAIT_SECS=2 timeout 30 bash "${SCRIPT}" scan-new >/dev/null
+wait "${writer}"
+if [[ "$(grep -c "^clamscan .*stream.bin" "${LOG}")" -eq 1 && "$(grep -c "^clamscan .*done.txt" "${LOG}")" -eq 1 \
+    && ! -e "${D}/stream.bin" ]]; then rc=0; else rc=1; fi
+result "a file still being written at the longest wait is scanned once, when complete" "${rc}"
+
+# Stopped while scanning: no temporary stamp is left behind.
+rm -f "${STATE}"/realtime.stamp.*
+echo slow > "${D}/slow.txt"
+touch "${WORK}/slow"
+bash "${SCRIPT}" scan-new >/dev/null 2>&1 &
+pid=$!
+sleep 1; kill -TERM "${pid}"; wait "${pid}"
+rm -f "${WORK}/slow"
+if compgen -G "${STATE}/realtime.stamp.*" >/dev/null; then rc=1; else rc=0; fi
+result "scan-new stopped while scanning leaves no temporary stamp" "${rc}"
+
 # --- the scan units: memory limits and the real-time debounce ---------------------------------
 UNITS="${HERE}/../linux/systemd"
 missing=""
 for u in novrin-shield-realtime.service novrin-shield-scan.service; do
-    for want in MemoryHigh=1200M MemoryMax=1600M OOMPolicy=continue OOMScoreAdjust=1000; do
+    for want in MemoryHigh=1200M MemoryMax=1600M MemorySwapMax=0 OOMPolicy=continue OOMScoreAdjust=1000; do
         grep -qx "${want}" "${UNITS}/${u}" || missing+=" ${u}:${want}"
     done
 done
 if [[ -z "${missing}" ]]; then rc=0; else rc=1; fi
-result "both scan services cap memory and give way first (missing:${missing:- none})" "${rc}"
+result "both scan services cap memory, without swap, and give way first (missing:${missing:- none})" "${rc}"
 grep -qx 'Environment=NOVRIN_SHIELD_QUIET_SECS=10 NOVRIN_SHIELD_MAX_WAIT_SECS=300' "${UNITS}/novrin-shield-realtime.service" \
     && grep -qx 'Type=oneshot' "${UNITS}/novrin-shield-realtime.service"
 result "the real-time service waits for 10 quiet seconds (at most 300) and runs one at a time" $?

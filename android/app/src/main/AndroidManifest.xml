@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- The check-up lists installed apps (installers, accessibility services, device admins, risky
+         permissions): apps it cannot name in advance, so <queries> cannot replace this. Fine outside
+         Google Play (spec: "Listing installed apps needs QUERY_ALL_PACKAGES"). -->
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"
+        tools:ignore="QueryAllPackagesPermission" />
+    <!-- The open Wi-Fi notice; asked for (Android 13+) only when the user turns the notice on. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Private DNS state of the active network (LinkProperties), and the open Wi-Fi notice. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Re-arms the open Wi-Fi notice after a reboot. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- No INTERNET: the app makes no network connections. No location: see OpenWifiNotice. -->
+
+    <!-- The open Wi-Fi notice's tap targets. QUERY_ALL_PACKAGES already makes them visible; these
+         keep the notice working if that permission is ever dropped. -->
+    <queries>
+        <package android:name="org.novrin.vpn" />
+        <package android:name="org.novrin.store" />
+    </queries>
+
+    <application
+        android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.NovrinShield">
+        <activity
+            android:name=".MainActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Android's PendingIntent broadcast for a newly available Wi-Fi network (explicit, so not exported). -->
+        <receiver
+            android:name=".wifi.OpenWifiReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".wifi.BootReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>

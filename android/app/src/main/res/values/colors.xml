@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Novrin accent (the Novrin Store listing colour). -->
+    <color name="novrin_accent">#3554D1</color>
+</resources>

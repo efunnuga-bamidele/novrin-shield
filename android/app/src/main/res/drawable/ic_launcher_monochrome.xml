@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Themed icon (Android 13+): the shield as an outline with its check mark. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <group android:pivotX="256" android:pivotY="260" android:scaleX="0.72" android:scaleY="0.72" android:translateY="-4">
+        <path android:strokeColor="#FFFFFFFF" android:strokeWidth="30" android:strokeLineJoin="round"
+            android:pathData="M256,88 C300,112 348,124 400,126 V240 C400,340 340,404 256,432 C172,404 112,340 112,240 V126 C164,124 212,112 256,88 Z" />
+        <path android:strokeColor="#FFFFFFFF" android:strokeWidth="34"
+            android:strokeLineCap="round" android:strokeLineJoin="round"
+            android:pathData="M184,262 L236,312 L332,206" />
+    </group>
+</vector>

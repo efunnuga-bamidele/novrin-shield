@@ -135,6 +135,9 @@ done
 %{plasmoiddir}/contents/ui/kit/StatTile.qml
 
 %changelog
+* Sun Dec 13 2026 Bamidele Efunnuga <bamideleefunnuga9@gmail.com> - 1.1.0-1
+- No Linux change; the version follows the Android app
+
 * Sun Dec 13 2026 Bamidele Efunnuga <bamideleefunnuga9@gmail.com> - 1.0.1-1
 - App icon: the Novrin Shield shield with a check mark, used by the Start menu entry and the dock
 

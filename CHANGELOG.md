@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.1.0
+
+- Novrin Shield for Android (`org.novrin.shield`, Android 10 and later, phone and tablet): a
+  check-up with a score from 0 to 100, like the desktop's security score. It checks the screen
+  lock, the age of the security patch, developer options and USB debugging, apps allowed to
+  install other apps, apps with an accessibility service or device admin rights, apps holding
+  risky permissions (SMS, call log, location in the background; camera and microphone are listed
+  for review) and Private DNS (it offers Quad9, `dns.quad9.net`). Each check explains itself and
+  opens the Android settings page that fixes it; app findings open each app's settings page.
+- What it cannot do: it is not an antivirus. Android does not let an app scan other apps or their
+  files, or run a firewall, so it does neither. It has no internet permission and makes no
+  network connections.
+- An optional notice when the phone joins an open Wi-Fi network, with a tap to Novrin VPN. It
+  needs Android 12 or later and works only where Android reports the network's security type
+  without location access; the app never asks for location. If notifications are refused, the
+  notice's setting has a button to the app's notification settings, and the warning clears when
+  they are on.
+- The signed APK, `novrin-shield-1.1.0.apk`, is attached to the release next to the RPM.
+- Linux: no change; the version follows the Android app.
+
 ## 1.0.1
 
 - App icon: a two-tone shield with a check mark (`org.novrin.shield`, SVG and 256 px PNG). The Start

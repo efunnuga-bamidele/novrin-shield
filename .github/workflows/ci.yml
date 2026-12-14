@@ -57,3 +57,41 @@ jobs:
           name: novrin-shield-rpm
           path: dist/*.noarch.rpm
           if-no-files-found: error
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      # Caches Gradle downloads and the build cache, and validates the wrapper jar checksum.
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Unit tests, lint, debug APK
+        run: ./gradlew --console=plain testDebugUnitTest lintDebug assembleDebug
+      # Counted from the JUnit XML results, which a test task restored from the build cache also
+      # leaves (the "APP TESTS" line is printed only when the tests actually run).
+      - name: Unit tests ran (more than 0)
+        run: |
+          total=0
+          for f in app/build/test-results/testDebugUnitTest/TEST-*.xml; do
+            if [[ -e "${f}" ]]; then
+              n="$(grep -o -m 1 '<testsuite [^>]*' "${f}" | grep -o ' tests="[0-9]*"' | tr -dc '0-9')"
+              total=$((total + ${n:-0}))
+            fi
+          done
+          echo "Unit tests run: ${total}"
+          if [[ "${total}" -eq 0 ]]; then
+            echo "::error title=No unit tests::testDebugUnitTest ran 0 tests"
+            exit 1
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: novrin-shield-debug-apk
+          path: android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error

@@ -23,6 +23,56 @@ password, and weakening it asks for the administrator's password.
 
 Included in Novrin; updates arrive with system updates.
 
+## Android
+
+Novrin Shield for Android (`org.novrin.shield`, Android 10 and later; phone and tablet use the same
+APK). Install it from the Novrin Store, or download `novrin-shield-X.Y.Z.apk` from the
+[latest release](https://github.com/efunnuga-bamidele/novrin-shield/releases/latest) and open it on
+the phone (Android asks you to allow installs from the app you opened it with).
+
+It is a check-up with a score from 0 to 100 (good from 80, fair from 50, needs attention below),
+like the desktop's security score. It checks:
+
+- the screen lock;
+- the age of the security patch (attention after 90 days);
+- developer options and USB debugging;
+- apps allowed to install other apps;
+- apps with an accessibility service or device admin rights;
+- apps holding risky permissions: SMS, call log, location in the background (camera and
+  microphone holders are listed for review);
+- Private DNS (it offers Quad9, `dns.quad9.net`, with a copy button; an app cannot set it).
+
+Each check explains itself and opens the Android settings page that fixes it; app findings open
+each app's settings page. A check Android hides is shown as unknown and does not lower the score.
+An optional notice tells you when the phone joins an open Wi-Fi network, with a tap to Novrin VPN.
+
+What it cannot do: it is not an antivirus. Android does not let an app scan other apps or their
+files, or run a firewall, so it does neither. It has no internet permission and makes no network
+connections. The open Wi-Fi notice needs Android 12 or later and works only where Android reports
+the network's security type without location access; the app never asks for location.
+
+The Gradle project is in `android/` (JDK 17, Android SDK with platform 35):
+
+```
+cd android && ./gradlew testDebugUnitTest lintDebug assembleDebug
+```
+
+## Android release signing
+
+A `vX.Y.Z` tag builds the release APK signed with the app's key, which lives only in GitHub Actions
+secrets. Create the key once, on your own computer:
+
+```
+scripts/make-android-keystore.sh            # writes ~/novrin-shield-release.jks, alias novrin-shield
+```
+
+It asks for a password without showing it and prints the `gh secret set` commands for the four
+secrets: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and
+`ANDROID_KEY_PASSWORD`. Back up the keystore and its password offline: without them no update can
+be signed with the same key. A release run without all four secrets fails before building and
+names the missing ones. Without the keystore variables a local `assembleRelease` builds an
+unsigned `app-release-unsigned.apk`.
+
 ## Layout
 
 | Path | Installed as |
@@ -63,7 +113,7 @@ the default firewall zone, the default DNS and hardening settings) is checked in
 ## Building the RPM
 
 `scripts/build-rpm.sh` builds `dist/novrin-shield-VERSION-1.noarch.rpm` from the committed tree (needs `rpmbuild`, `systemd-rpm-macros` and `git`).
-CI builds it in Fedora 45 and checks it with `scripts/check-rpm.sh` against `packaging/files-expected.txt`; a `vX.Y.Z` tag matching `VERSION` makes a release.
+CI builds it in Fedora 45 and checks it with `scripts/check-rpm.sh` against `packaging/files-expected.txt`; a `vX.Y.Z` tag matching `VERSION` makes a release with the RPM and the signed Android APK.
 The weekly scan timer and the USB notifier are enabled for every user by a user preset; ClamAV's and USBGuard's own units and the default firewall zone are left to the OS.
 
 ## Design

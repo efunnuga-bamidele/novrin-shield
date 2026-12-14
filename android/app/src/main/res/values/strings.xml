@@ -1,0 +1,168 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- All user-facing text. StringsWordingTest fails on words the app never uses (see the test). -->
+<resources>
+    <string name="app_name">Novrin Shield</string>
+
+    <!-- Score -->
+    <string name="score_label">Check-up score</string>
+    <string name="score_out_of">out of 100</string>
+    <string name="band_good">Good</string>
+    <string name="band_fair">Fair</string>
+    <string name="band_attention">Needs attention</string>
+    <string name="summary_none">Nothing needs attention</string>
+    <plurals name="summary_attention">
+        <item quantity="one">%d thing needs attention</item>
+        <item quantity="other">%d things need attention</item>
+    </plurals>
+    <plurals name="summary_unknown">
+        <item quantity="one">%d could not be checked</item>
+        <item quantity="other">%d could not be checked</item>
+    </plurals>
+    <string name="summary_join">%1$s, %2$s</string>
+    <string name="score_none">No score: Android did not let the check-up read this phone\'s settings.</string>
+    <string name="recheck">Re-check</string>
+    <string name="checking">Running the check-up…</string>
+    <string name="choose_check">Choose a check to see what it means and what to do.</string>
+    <string name="back">Back</string>
+
+    <!-- Status -->
+    <string name="status_ok">OK</string>
+    <string name="status_attention">Needs attention</string>
+    <string name="status_unknown">Unknown</string>
+    <string name="line_unknown">Android did not let the check-up read this.</string>
+
+    <!-- Detail -->
+    <string name="why_heading">Why it matters</string>
+    <string name="todo_heading">What to do</string>
+    <string name="apps_heading">Apps</string>
+    <string name="apps_hint">Tap an app to open its settings page.</string>
+    <string name="setting_on">On</string>
+    <string name="setting_off">Off</string>
+    <string name="setting_unknown">Unknown</string>
+
+    <!-- Settings page buttons -->
+    <string name="action_security">Open Security settings</string>
+    <string name="action_system_update">Open About phone</string>
+    <string name="action_developer">Open Developer options</string>
+    <string name="action_install_apps">Open Install unknown apps</string>
+    <string name="action_accessibility">Open Accessibility</string>
+    <string name="action_device_admin">Open Security settings</string>
+    <string name="action_apps">Open the app list</string>
+    <string name="action_private_dns">Open Network &amp; internet</string>
+
+    <!-- Screen lock -->
+    <string name="lock_title">Screen lock</string>
+    <string name="lock_ok">A PIN, pattern or password is set.</string>
+    <string name="lock_attention">No PIN, pattern or password is set.</string>
+    <string name="lock_why">Without a screen lock, anyone holding the phone can open your messages, photos and accounts. The lock is also what keeps your files encrypted until it is entered.</string>
+    <string name="lock_todo">In Security settings, open Screen lock and choose a PIN, pattern or password. A fingerprint or face unlock can sit on top of it.</string>
+
+    <!-- Security update -->
+    <string name="patch_title">Security update</string>
+    <plurals name="patch_line">
+        <item quantity="one">Patch level %1$s, %2$d day old</item>
+        <item quantity="other">Patch level %1$s, %2$d days old</item>
+    </plurals>
+    <plurals name="patch_why">
+        <item quantity="one">Each security update closes holes that are already known. An update older than %1$d day leaves those holes open on this phone.</item>
+        <item quantity="other">Each security update closes holes that are already known. An update older than %1$d days leaves those holes open on this phone.</item>
+    </plurals>
+    <string name="patch_todo">Look for a system update and install it. The update screen is under System or About phone, depending on the maker. If none is offered, the maker may have stopped updating this phone.</string>
+
+    <!-- Developer options -->
+    <string name="dev_title">Developer options</string>
+    <string name="dev_ok">Developer options and USB debugging are off.</string>
+    <string name="dev_adb_on">USB debugging is on.</string>
+    <string name="dev_options_on">Developer options are on.</string>
+    <string name="dev_why">USB debugging lets a connected computer install apps and control the phone. Developer options also hold settings that most people never need.</string>
+    <string name="dev_todo">Turn off USB debugging, then the switch at the top of Developer options.</string>
+    <string name="dev_state_options">Developer options: %1$s</string>
+    <string name="dev_state_adb">USB debugging: %1$s</string>
+
+    <!-- Apps that can install apps -->
+    <string name="install_title">Apps that can install apps</string>
+    <string name="install_ok">No added app can install other apps.</string>
+    <plurals name="install_attention">
+        <item quantity="one">%d app can install other apps</item>
+        <item quantity="other">%d apps can install other apps</item>
+    </plurals>
+    <string name="install_why">An app allowed to install other apps can bring in software that skipped an app store\'s checks. Browsers and file managers often ask for this once and keep it.</string>
+    <string name="install_todo">Keep it only for the app stores you use. Turn it off for the rest in Install unknown apps.</string>
+
+    <!-- Accessibility -->
+    <string name="a11y_title">Accessibility services</string>
+    <string name="a11y_ok">No added app has an accessibility service on.</string>
+    <plurals name="a11y_attention">
+        <item quantity="one">%d app has an accessibility service on</item>
+        <item quantity="other">%d apps have an accessibility service on</item>
+    </plurals>
+    <string name="a11y_why">An accessibility service can read everything on the screen and tap for you. Screen readers need that; it is also how banking scams take over a phone.</string>
+    <string name="a11y_todo">Keep only the services you know and use. Turn the rest off in Accessibility.</string>
+
+    <!-- Device admin -->
+    <string name="admin_title">Device admin apps</string>
+    <string name="admin_ok">No added app is a device admin.</string>
+    <plurals name="admin_attention">
+        <item quantity="one">%d app is a device admin</item>
+        <item quantity="other">%d apps are device admins</item>
+    </plurals>
+    <string name="admin_why">A device admin app can lock or wipe the phone and can block its own removal. Work profiles and phone finders use it; few other apps need it.</string>
+    <string name="admin_todo">In Security settings, open Device admin apps (on some phones under More security settings) and turn off any you don\'t recognise.</string>
+
+    <!-- Sensitive permissions -->
+    <string name="risky_title">Apps with sensitive permissions</string>
+    <string name="risky_ok">No added app reads SMS or the call log or uses location in the background.</string>
+    <plurals name="risky_review">
+        <item quantity="one">%d app can use the camera or microphone</item>
+        <item quantity="other">%d apps can use the camera or microphone</item>
+    </plurals>
+    <plurals name="risky_attention">
+        <item quantity="one">%d app can read SMS or the call log, or use location in the background</item>
+        <item quantity="other">%d apps can read SMS or the call log, or use location in the background</item>
+    </plurals>
+    <string name="risky_why">SMS access can read sign-in codes, the call log shows who you talk to, and location in the background follows you even when the app is closed. Apps that can use the camera or microphone are listed so you can review them.</string>
+    <string name="risky_todo">Tap an app to open its settings, then Permissions, and remove what it does not need.</string>
+    <string name="perm_read_sms">Read SMS</string>
+    <string name="perm_receive_sms">Receive SMS</string>
+    <string name="perm_send_sms">Send SMS</string>
+    <string name="perm_call_log">Call log</string>
+    <string name="perm_background_location">Location in the background</string>
+    <string name="perm_camera">Camera</string>
+    <string name="perm_microphone">Microphone</string>
+
+    <!-- Private DNS -->
+    <string name="dns_title">Private DNS</string>
+    <string name="dns_line_host">On: %1$s</string>
+    <string name="dns_line_host_unset">Provider hostname not set</string>
+    <string name="dns_line_off">Off</string>
+    <string name="dns_line_automatic">Automatic: encrypted only where the network supports it</string>
+    <string name="dns_why">Every website and app you open starts with a DNS lookup. Without Private DNS, lookups can travel unencrypted, so the Wi-Fi network or the provider can see and change them. With a provider hostname they are encrypted to a provider you chose.</string>
+    <string name="dns_todo">Copy the Quad9 hostname below, open Network &amp; internet, then Private DNS, choose Private DNS provider hostname and paste it. Quad9 is a non-profit DNS service that also blocks known phishing domains; Novrin Shield offers the same on the desktop.</string>
+    <string name="dns_cannot_set">Android does not let apps change Private DNS, so Novrin Shield cannot turn it on for you. It takes a few seconds in Settings.</string>
+    <string name="dns_current">Current setting: %1$s</string>
+    <string name="dns_mode_off">Off</string>
+    <string name="dns_mode_automatic">Automatic</string>
+    <string name="dns_mode_host">Provider hostname, %1$s</string>
+    <string name="dns_quad9_label">Quad9 hostname</string>
+    <string name="dns_quad9_host" translatable="false">dns.quad9.net</string>
+    <string name="copy">Copy</string>
+    <string name="copied">Copied</string>
+
+    <!-- Settings: open Wi-Fi notice -->
+    <string name="settings_heading">Settings</string>
+    <string name="wifi_title">Open Wi-Fi notice</string>
+    <string name="wifi_summary">Tell me when the phone joins a Wi-Fi network without a password.</string>
+    <string name="wifi_why">On an open Wi-Fi network, anyone nearby can see traffic that is not encrypted, and the network itself can redirect it. The notice offers Novrin VPN, which encrypts your traffic before it leaves the phone.</string>
+    <string name="wifi_limits">Works on Android 12 and later, where Android tells apps a network\'s security type without location access. Novrin Shield never asks for your location, so where Android hides the type, no notice is shown.</string>
+    <string name="wifi_old_android">Needs Android 12 or later.</string>
+    <string name="wifi_open_notification_settings">Open notification settings</string>
+    <string name="wifi_denied">Notifications are off for Novrin Shield, so the notice cannot be shown. Allow notifications to turn it on.</string>
+    <string name="wifi_learn_more">What this does</string>
+    <string name="wifi_channel_name">Open Wi-Fi</string>
+    <string name="wifi_channel_description">A notice when the phone joins a Wi-Fi network without a password.</string>
+    <string name="wifi_notification_title">You joined an open Wi-Fi network</string>
+    <string name="wifi_notification_text">Anyone on it can see traffic that is not encrypted. %1$s</string>
+    <string name="wifi_tap_vpn">Tap to open Novrin VPN.</string>
+    <string name="wifi_tap_store">Tap to get Novrin VPN from the Novrin Store.</string>
+    <string name="wifi_tap_explain">Tap to see what you can do.</string>
+</resources>

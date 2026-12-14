@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.2.0
+
+- **New look** on the desktop and on Android, the same design as Novrin VPN and Novrin Memory Guard.
+  - A deep navy window with glass tiles.
+  - A **check-up**: the active check grows into a large card (on the desktop a 2×2 tile that moves to each check in turn), finished checks show their result, and the rest wait their turn.
+  - A **score ring** with the grade when it is done. Results that need attention are amber, results that could not be checked are grey, and none are red.
+  - Click or tap a result for what was found, why it matters, and the button to fix it.
+- **Desktop**:
+  - Settings (scans, firewall, encrypted DNS, USB devices) move into one sheet, with every control kept.
+  - A compact tray popup with the score and a Check button.
+  - Keyboard reach.
+  - Plain wording throughout.
+  - A check that never answers is shown as "Couldn't be checked" after 15 seconds, instead of waiting for good.
+- **Android**:
+  - The app opens on a Check button instead of starting at once. Stop keeps your last report.
+  - The open Wi-Fi notice lives in Settings, and a line on the main screen warns when notifications are off.
+  - Larger text, TalkBack labels and announcements, and touch targets of at least 48 dp.
+  - Tablets show the details beside the list.
+  - The status bar no longer overlaps the app.
+
 ## 1.1.1
 
 - Linux: the Downloads scan waits for downloads to finish, skips when nothing is new, and is capped

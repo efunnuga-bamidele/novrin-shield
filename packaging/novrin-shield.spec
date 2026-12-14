@@ -149,6 +149,10 @@ done
 %{plasmoiddir}/contents/images/emblem-usb.svg
 
 %changelog
+* Mon Dec 14 2026 Bamidele Efunnuga <bamideleefunnuga9@gmail.com> - 1.2.0-1
+- New look for the widget: a check-up with a moving active tile, a score ring, glass tiles, a settings sheet
+- Plain wording throughout; keyboard reach; a compact tray popup
+
 * Mon Dec 14 2026 Bamidele Efunnuga <bamideleefunnuga9@gmail.com> - 1.1.1-1
 - Downloads scan waits for downloads to finish, skips when nothing is new, and is capped in memory
 

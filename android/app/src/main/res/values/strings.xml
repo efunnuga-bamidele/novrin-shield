@@ -4,8 +4,6 @@
     <string name="app_name">Novrin Shield</string>
 
     <!-- Score -->
-    <string name="score_label">Check-up score</string>
-    <string name="score_out_of">out of 100</string>
     <!-- Under the number in the new look's score ring. -->
     <string name="score_ring_of">of 100</string>
     <string name="band_good">Good</string>
@@ -22,10 +20,7 @@
     </plurals>
     <string name="summary_join">%1$s, %2$s</string>
     <string name="score_none">No score: Android did not let the check-up read this phone\'s settings.</string>
-    <string name="recheck">Re-check</string>
-    <string name="checking">Running the check-up…</string>
     <string name="choose_check">Choose a check to see what it means and what to do.</string>
-    <string name="back">Back</string>
 
     <!-- New look: idle, running, done, sheets -->
     <string name="hero_title">Check-up</string>

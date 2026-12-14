@@ -18,6 +18,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -50,7 +51,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -110,10 +110,9 @@ internal fun Sheet(visible: Boolean, title: String, onDismiss: () -> Unit, conte
     ) {
         BackHandler(onBack = onDismiss)
         val shape = RoundedCornerShape(topStart = NovrinRadii.Sheet, topEnd = NovrinRadii.Sheet)
-        val maxHeight = LocalConfiguration.current.screenHeightDp.dp * .85f
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+        BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
             Column(
-                Modifier.widthIn(max = 640.dp).fillMaxWidth().heightIn(max = maxHeight)
+                Modifier.widthIn(max = 640.dp).fillMaxWidth().heightIn(max = maxHeight * .85f)
                     // The tokens' sheet is 94% opaque over a 30 px blur; without the blur, a solid base
                     // under it keeps the screen behind from showing through the text.
                     .clip(shape).background(NovrinColors.Base1, shape).background(NovrinBrushes.Sheet, shape).border(1.dp, NovrinColors.SheetBorder, shape)

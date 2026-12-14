@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 
 /** The phone window backdrop: navy 175deg base, blue glow top-left, teal glow bottom-right. */
@@ -163,7 +164,7 @@ fun NovrinSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, modifi
         Box(
             Modifier
                 .align(Alignment.CenterStart)
-                .offset(x = 3.dp + 20.dp * x)
+                .offset { IntOffset((3.dp + 20.dp * x).roundToPx(), 0) }
                 .size(22.dp)
                 .shadow(3.dp, CircleShape, ambientColor = Color(0x4D000000), spotColor = Color(0x4D000000))
                 .background(Color.White, CircleShape),

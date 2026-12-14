@@ -77,7 +77,7 @@ fun NovrinScaffold(
 
 /**
  * A glass tile: 160deg white .085 > .035 fill, 1 dp white .10 border, phone radius 16 and
- * padding 12. Clickable when [onClick] is set.
+ * padding 12. Clickable when [onClick] is set, read out as [role].
  */
 @Composable
 fun GlassCard(
@@ -86,6 +86,7 @@ fun GlassCard(
     contentPadding: PaddingValues = PaddingValues(12.dp),
     fill: Brush = NovrinBrushes.Glass,
     border: Color = NovrinColors.GlassBorder,
+    role: Role? = null,
     onClick: (() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
@@ -95,7 +96,7 @@ fun GlassCard(
             .clip(shape)
             .background(fill, shape)
             .border(1.dp, border, shape)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .then(if (onClick != null) Modifier.clickable(role = role, onClick = onClick) else Modifier)
             .padding(contentPadding),
         content = content,
     )

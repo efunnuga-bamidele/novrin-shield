@@ -37,6 +37,13 @@ class ShieldScreensTest {
 
     @Test fun done() = shot("done", done)
 
+    @Test
+    fun doneWifiWarning() = captureRoboImage("build/outputs/roborazzi/shield-android-done-wifi-warning.png") {
+        NovrinTheme(motion = false) {
+            ShieldScreen(done, Samples.wifi.copy(on = true, notificationsOff = true), {}, {}, null)
+        }
+    }
+
     @Test fun detailSheet() = shot("detail-sheet", done, CheckId.INSTALL_APPS.name)
 
     @Test fun settingsSheet() = shot("settings-sheet", RunState(), WIFI_NOTICE)

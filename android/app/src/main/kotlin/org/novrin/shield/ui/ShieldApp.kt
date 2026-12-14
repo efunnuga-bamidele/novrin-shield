@@ -8,6 +8,7 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -50,8 +51,13 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -114,6 +120,8 @@ fun ShieldScreen(state: RunState, wifi: WifiSetting, onCheck: () -> Unit, onStop
         // The sheet keeps showing the last result while it slides out, rather than emptying to its handle.
         var sheetResult by remember { mutableStateOf(result) }
         if (result != null) sheetResult = result
+        val warnRow: @Composable () -> Unit = { WifiAttentionRow { settingsOpen = true } }
+        val warn = if (wifi.on && wifi.notificationsOff) warnRow else null
         val behind = if (detailSheet || settingsOpen) Modifier.clearAndSetSemantics {} else Modifier
         NovrinScaffold(
             behind,
@@ -123,7 +131,7 @@ fun ShieldScreen(state: RunState, wifi: WifiSetting, onCheck: () -> Unit, onStop
             val body = Modifier.fillMaxSize().padding(horizontal = NovrinSpace.Gutter).padding(top = 8.dp)
             if (wide) {
                 Row(body, horizontalArrangement = Arrangement.spacedBy(NovrinSpace.S16)) {
-                    Body(state, selected, { selected = it }, Modifier.weight(.46f).fillMaxHeight())
+                    Body(state, selected, { selected = it }, warn, Modifier.weight(.46f).fillMaxHeight())
                     GlassCard(Modifier.weight(.54f).fillMaxHeight(), radius = NovrinRadii.Summary, contentPadding = PaddingValues(20.dp)) {
                         if (result != null) {
                             Column(Modifier.verticalScroll(rememberScrollState())) { DetailContent(result, onClose = null) }
@@ -133,9 +141,12 @@ fun ShieldScreen(state: RunState, wifi: WifiSetting, onCheck: () -> Unit, onStop
                     }
                 }
             } else {
-                Body(state, null, { selected = it }, body)
+                Body(state, null, { selected = it }, warn, body)
             }
         }
+        // Outside the scaffold, so an open sheet clearing the screen's semantics does not hide it.
+        val announcement = liveAnnouncement(state)
+        Box(Modifier.size(1.dp).semantics { liveRegion = LiveRegionMode.Polite; contentDescription = announcement })
         val sheetTitle = stringResource(sheetResult?.id?.let(::titleRes) ?: R.string.app_name)
         Sheet(detailSheet, sheetTitle, onDismiss = { selected = null }) {
             sheetResult?.let { DetailContent(it, onClose = { selected = null }) }
@@ -146,13 +157,45 @@ fun ShieldScreen(state: RunState, wifi: WifiSetting, onCheck: () -> Unit, onStop
     }
 }
 
+/** What the polite live region says: the check running, or the finished check-up's grade; nothing when idle. */
 @Composable
-private fun Body(state: RunState, selected: String?, onSelect: (String) -> Unit, modifier: Modifier) {
+private fun liveAnnouncement(state: RunState): String {
+    val report = state.report
+    return when {
+        state.running && state.active >= 0 -> {
+            val id = state.activeResult?.id ?: CheckId.entries[state.active]
+            val name = stringResource(titleRes(id)).replaceFirstChar { it.lowercase() }
+            stringResource(R.string.live_checking, name, state.active + 1, CheckId.entries.size)
+        }
+        !state.running && report != null -> {
+            val grade = report.score.band?.let { stringResource(bandRes(it)) } ?: stringResource(R.string.live_no_grade)
+            stringResource(R.string.live_done, grade, report.score.attention)
+        }
+        else -> ""
+    }
+}
+
+/** The attention row for the open Wi-Fi notice being on while notifications are off; it opens the settings. */
+@Composable
+private fun WifiAttentionRow(onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(NovrinRadii.Tile))
+            .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        StatusDot(DotStatus.Attention)
+        Spacer(Modifier.width(10.dp))
+        Text(stringResource(R.string.wifi_attention_row), style = NovrinType.Caption.copy(color = NovrinColors.Text))
+    }
+}
+
+@Composable
+private fun Body(state: RunState, selected: String?, onSelect: (String) -> Unit, warn: (@Composable () -> Unit)?, modifier: Modifier) {
     val report = state.report
     when {
         state.running -> RunningRows(state, modifier)
-        report != null -> DoneRows(report, selected, onSelect, modifier)
-        else -> Hero(modifier)
+        report != null -> DoneRows(report, selected, onSelect, warn, modifier)
+        else -> Hero(warn, modifier)
     }
 }
 
@@ -184,7 +227,7 @@ private fun ActionBar(state: RunState, onCheck: () -> Unit, onStop: () -> Unit) 
 }
 
 @Composable
-private fun Hero(modifier: Modifier) {
+private fun Hero(warn: (@Composable () -> Unit)?, modifier: Modifier) {
     Column(
         modifier.verticalScroll(rememberScrollState()),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -203,6 +246,10 @@ private fun Hero(modifier: Modifier) {
             style = NovrinType.Body.copy(fontSize = NovrinType.Body.fontSize * 1.07f, color = NovrinColors.Text2),
             textAlign = TextAlign.Center,
         )
+        if (warn != null) {
+            Spacer(Modifier.height(16.dp))
+            warn()
+        }
     }
 }
 
@@ -363,12 +410,13 @@ private fun ItemLine(dot: DotStatus, text: String, modifier: Modifier = Modifier
 }
 
 @Composable
-private fun DoneRows(report: Report, selected: String?, onSelect: (String) -> Unit, modifier: Modifier) {
+private fun DoneRows(report: Report, selected: String?, onSelect: (String) -> Unit, warn: (@Composable () -> Unit)?, modifier: Modifier) {
     Column(
         modifier.verticalScroll(rememberScrollState()).padding(bottom = 8.dp),
         verticalArrangement = Arrangement.spacedBy(NovrinSpace.TileGap),
     ) {
         Summary(report)
+        warn?.invoke()
         Spacer(Modifier.height(2.dp))
         for (r in report.results) {
             CheckRow(
@@ -450,9 +498,11 @@ private fun CheckRow(
     val line = if (r == null) stringResource(R.string.waiting) else checkLine(r)
     val dot = if (r == null) DotStatus.Waiting else dotFor(r.status)
     GlassCard(
-        modifier.fillMaxWidth().clip(shape).background(EllipseRadial(Offset(1f, 0f), .7f, .9f, tint, .7f), shape),
+        modifier.fillMaxWidth().clip(shape).background(EllipseRadial(Offset(1f, 0f), .7f, .9f, tint, .7f), shape)
+            .then(if (onClick != null) Modifier.semantics { this.selected = selected } else Modifier),
         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
         border = border,
+        role = Role.Button,
         onClick = onClick,
     ) {
         Row(Modifier.align(Alignment.CenterStart), verticalAlignment = Alignment.CenterVertically) {

@@ -1,10 +1,12 @@
 package org.novrin.shield.ui
 
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasText
@@ -20,6 +22,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.novrin.shield.checkup.Band
 import org.novrin.shield.checkup.CheckId
 import org.novrin.shield.ui.look.NovrinTheme
 import org.robolectric.RobolectricTestRunner
@@ -37,8 +40,11 @@ class ShieldScreenBehaviourTest {
     private val toggled = mutableListOf<Boolean>()
     private val wifi = Samples.wifi.copy(onToggle = { toggled += it })
 
-    private fun show(state: RunState, selection: String? = null) =
-        rule.setContent { NovrinTheme(motion = false) { ShieldScreen(state, wifi, {}, {}, selection) } }
+    private fun show(state: RunState, selection: String? = null, setting: WifiSetting = wifi) =
+        rule.setContent { NovrinTheme(motion = false) { ShieldScreen(state, setting, {}, {}, selection) } }
+
+    private val warning = "Open Wi-Fi notice is on, but notifications are off"
+    private val notificationsOff = wifi.copy(on = true, notificationsOff = true)
 
     @Test
     fun `tapping a done row opens the detail sheet for that check`() {
@@ -141,5 +147,87 @@ class ShieldScreenBehaviourTest {
     fun `every clickable in the settings sheet is at least 48 dp`() {
         show(RunState(), WIFI_NOTICE)
         assertTouchTargets(min = 3)
+    }
+
+    @Test
+    fun `the notifications-off row shows only when the notice is on and notifications are off`() {
+        show(RunState(), setting = wifi)
+        rule.onAllNodesWithText(warning).assertCountEquals(0)
+    }
+
+    @Test
+    fun `the notice being off with notifications refused shows no row`() {
+        show(done, setting = wifi.copy(on = false, notificationsOff = true))
+        rule.onAllNodesWithText(warning).assertCountEquals(0)
+    }
+
+    @Test
+    fun `the idle hero shows the row and tapping it opens the settings sheet`() {
+        show(RunState(), setting = notificationsOff)
+        rule.onAllNodesWithText("What this does").assertCountEquals(0)
+        rule.onNodeWithText(warning).assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+        rule.onNodeWithText(warning).performClick()
+        rule.onNodeWithText("What this does").assertExists()
+    }
+
+    @Test
+    fun `the done screen shows the row and tapping it opens the settings sheet`() {
+        show(done, setting = notificationsOff)
+        rule.onNodeWithText(warning).performClick()
+        rule.onNodeWithText("What this does").assertExists()
+    }
+
+    @Test
+    fun `the done screen without the state has no row`() {
+        show(done, setting = wifi)
+        rule.onAllNodesWithText(warning).assertCountEquals(0)
+    }
+
+    @Test
+    fun `the row is at least 48 dp`() {
+        // Measured on its own: the extra row pushes the last check row partly out of the scrolled column.
+        show(done, setting = notificationsOff)
+        val node = rule.onNodeWithText(warning).fetchSemanticsNode()
+        assertTrue("row is ${node.size.height}px high", node.size.height >= with(rule.density) { 48.dp.toPx() } - 1)
+    }
+
+    @Test
+    fun `done rows are read out as buttons`() {
+        show(done)
+        rule.onNode(hasText("Developer options are on.") and SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-xhdpi")
+    fun `in the wide layout only the selected row is selected`() {
+        show(done, CheckId.DEVELOPER_OPTIONS.name)
+        val selected = SemanticsMatcher.expectValue(SemanticsProperties.Selected, true)
+        rule.onAllNodes(selected).assertCountEquals(1)
+        rule.onNode(selected).assert(hasText("Developer options", substring = true))
+        rule.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Selected, false)).assertCountEquals(CheckId.entries.size - 1)
+    }
+
+    private val liveRegion = SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite)
+
+    @Test
+    fun `the live region announces the running check`() {
+        show(Samples.running(Samples.mixed, 2, resolved = false))
+        rule.onNode(liveRegion).assertContentDescriptionEquals("Checking developer options, 3 of 8")
+    }
+
+    @Test
+    fun `the live region announces the grade and the count when done`() {
+        show(done)
+        val score = Samples.mixed.score
+        val grade = when (score.band) { Band.GOOD -> "Good"; Band.FAIR -> "Fair"; else -> "Needs attention" }
+        rule.onNode(liveRegion).assertContentDescriptionEquals("Check-up done, $grade, ${score.attention} need attention")
+    }
+
+    @Test
+    fun `the live region stays while a sheet hides the screen`() {
+        show(done, WIFI_NOTICE)
+        rule.onAllNodesWithText("Check-up done").assertCountEquals(0)
+        rule.onNode(liveRegion).assertExists()
     }
 }

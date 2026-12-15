@@ -123,18 +123,36 @@ done
 %dir %{plasmoiddir}/contents
 %dir %{plasmoiddir}/contents/ui
 %dir %{plasmoiddir}/contents/ui/kit
+%dir %{plasmoiddir}/contents/images
 %{plasmoiddir}/metadata.json
 %{plasmoiddir}/contents/ui/FullView.qml
 %{plasmoiddir}/contents/ui/main.qml
-%{plasmoiddir}/contents/ui/kit/Backdrop.qml
-%{plasmoiddir}/contents/ui/kit/ChoiceCard.qml
-%{plasmoiddir}/contents/ui/kit/GlassCard.qml
-%{plasmoiddir}/contents/ui/kit/HeroButton.qml
-%{plasmoiddir}/contents/ui/kit/SectionHeader.qml
-%{plasmoiddir}/contents/ui/kit/SidebarButton.qml
-%{plasmoiddir}/contents/ui/kit/StatTile.qml
+%{plasmoiddir}/contents/ui/kit/Fill.qml
+%{plasmoiddir}/contents/ui/kit/GlassTile.qml
+%{plasmoiddir}/contents/ui/kit/HeroCard.qml
+%{plasmoiddir}/contents/ui/kit/NovrinBackdrop.qml
+%{plasmoiddir}/contents/ui/kit/NovrinSwitch.qml
+%{plasmoiddir}/contents/ui/kit/RoundAction.qml
+%{plasmoiddir}/contents/ui/kit/ScoreRing.qml
+%{plasmoiddir}/contents/ui/kit/StatusDot.qml
+%{plasmoiddir}/contents/ui/kit/Tokens.qml
+%{plasmoiddir}/contents/images/emblem-boot.svg
+%{plasmoiddir}/contents/images/emblem-confinement.svg
+%{plasmoiddir}/contents/images/emblem-disk-encryption.svg
+%{plasmoiddir}/contents/images/emblem-dns.svg
+%{plasmoiddir}/contents/images/emblem-firewall.svg
+%{plasmoiddir}/contents/images/emblem-hardening.svg
+%{plasmoiddir}/contents/images/emblem-ports.svg
+%{plasmoiddir}/contents/images/emblem-scan.svg
+%{plasmoiddir}/contents/images/emblem-shield.svg
+%{plasmoiddir}/contents/images/emblem-updates.svg
+%{plasmoiddir}/contents/images/emblem-usb.svg
 
 %changelog
+* Mon Dec 14 2026 Bamidele Efunnuga <bamideleefunnuga9@gmail.com> - 1.2.0-1
+- New look for the widget: a check-up with a moving active tile, a score ring, glass tiles, a settings sheet
+- Plain wording throughout; keyboard reach; a compact tray popup
+
 * Mon Dec 14 2026 Bamidele Efunnuga <bamideleefunnuga9@gmail.com> - 1.1.1-1
 - Downloads scan waits for downloads to finish, skips when nothing is new, and is capped in memory
 

@@ -4,8 +4,8 @@
     <string name="app_name">Novrin Shield</string>
 
     <!-- Score -->
-    <string name="score_label">Check-up score</string>
-    <string name="score_out_of">out of 100</string>
+    <!-- Under the number in the new look's score ring. -->
+    <string name="score_ring_of">of 100</string>
     <string name="band_good">Good</string>
     <string name="band_fair">Fair</string>
     <string name="band_attention">Needs attention</string>
@@ -20,10 +20,25 @@
     </plurals>
     <string name="summary_join">%1$s, %2$s</string>
     <string name="score_none">No score: Android did not let the check-up read this phone\'s settings.</string>
-    <string name="recheck">Re-check</string>
-    <string name="checking">Running the check-up…</string>
     <string name="choose_check">Choose a check to see what it means and what to do.</string>
-    <string name="back">Back</string>
+
+    <!-- New look: idle, running, done, sheets -->
+    <string name="hero_title">Check-up</string>
+    <string name="hero_line">Eight quick checks of this phone\'s settings. Nothing is changed.</string>
+    <string name="action_check">Check</string>
+    <string name="action_stop">Stop</string>
+    <string name="action_check_again">Check again</string>
+    <string name="settings_open">Settings</string>
+    <string name="close">Close</string>
+    <string name="not_now">Not now</string>
+    <string name="check_step">Check %1$d of %2$d</string>
+    <string name="checking_name">Checking %1$s…</string>
+    <string name="waiting">Waiting</string>
+    <string name="done_label">Check-up done</string>
+    <!-- Read out by the screen's polite live region; not shown. -->
+    <string name="live_checking">Checking %1$s, %2$d of %3$d</string>
+    <string name="live_done">Check-up done, %1$s, %2$d need attention</string>
+    <string name="live_no_grade">no score</string>
 
     <!-- Status -->
     <string name="status_ok">OK</string>
@@ -157,6 +172,7 @@
     <string name="wifi_old_android">Needs Android 12 or later.</string>
     <string name="wifi_open_notification_settings">Open notification settings</string>
     <string name="wifi_denied">Notifications are off for Novrin Shield, so the notice cannot be shown. Allow notifications to turn it on.</string>
+    <string name="wifi_attention_row">Open Wi-Fi notice is on, but notifications are off</string>
     <string name="wifi_learn_more">What this does</string>
     <string name="wifi_channel_name">Open Wi-Fi</string>
     <string name="wifi_channel_description">A notice when the phone joins a Wi-Fi network without a password.</string>

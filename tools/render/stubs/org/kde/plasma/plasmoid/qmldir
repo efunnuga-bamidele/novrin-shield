@@ -1,0 +1,3 @@
+module org.kde.plasma.plasmoid
+# PlasmoidItem and the Plasmoid attached object are registered by tools/render/grabber (C++), so
+# the real module, which needs a running plasmashell applet, is never loaded.

@@ -6,28 +6,41 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.novrin.shield.checkup.Checkup
-import org.novrin.shield.checkup.Report
-import org.novrin.shield.facts.DeviceFactsReader
+import org.novrin.shield.checkup.DeviceFacts
+import org.novrin.shield.ui.RunState
+import org.novrin.shield.ui.revealSteps
 
-/** Holds the last report across configuration changes (rotation, dark mode, window size). */
+/**
+ * Holds the check-up across configuration changes (rotation, dark mode, window size). A run reads
+ * the facts once, then shows the checks one by one (tokens section 9); [stop] keeps the last report.
+ */
 class CheckupViewModel : ViewModel() {
-    var report by mutableStateOf<Report?>(null)
+    var state by mutableStateOf(RunState())
         private set
-    var checking by mutableStateOf(false)
-        private set
+    private var job: Job? = null
 
-    fun run(reader: DeviceFactsReader) {
-        if (checking) return
-        checking = true
-        viewModelScope.launch {
-            try {
-                report = withContext(Dispatchers.Default) { Checkup.run(reader.read()) }
-            } finally {
-                checking = false
+    /** [read] gets the facts (off the main thread); [motion] off skips the waits between steps, the order is kept. */
+    fun run(read: () -> DeviceFacts, motion: Boolean) {
+        if (state.running) return
+        val previous = state.report
+        state = RunState(report = previous, running = true)
+        job = viewModelScope.launch {
+            val report = withContext(Dispatchers.Default) { Checkup.run(read()) }
+            for ((step, waitMs) in revealSteps(report, motion)) {
+                if (waitMs > 0) delay(waitMs)
+                state = step.copy(report = previous)
             }
+            state = RunState(report = report)
         }
+    }
+
+    fun stop() {
+        job?.cancel()
+        state = RunState(report = state.report)
     }
 }

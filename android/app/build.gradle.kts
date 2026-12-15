@@ -56,8 +56,16 @@ android {
     }
 
     testOptions {
+        // Robolectric (the kit's screenshot tests) needs the merged resources.
+        unitTests.isIncludeAndroidResources = true
         unitTests.all { test ->
             test.useJUnitPlatform()
+            // Screenshot tests (JUnit 4 + Robolectric, run by the vintage engine) render with native
+            // graphics and always record: PNGs go to build/outputs/roborazzi. Nothing is compared yet.
+            test.systemProperty("robolectric.graphicsMode", "NATIVE")
+            test.systemProperty("robolectric.pixelCopyRenderMode", "hardware")
+            test.systemProperty("roborazzi.test.record", "true")
+            test.systemProperty("roborazzi.outputDir", layout.buildDirectory.dir("outputs/roborazzi").get().asFile.absolutePath)
             // The check engine's sources, for the test that keeps them free of Android types.
             val checkupSources = layout.projectDirectory.dir("src/main/kotlin/org/novrin/shield/checkup")
             test.systemProperty("novrin.checkupSources", checkupSources.asFile.absolutePath)
@@ -89,4 +97,11 @@ dependencies {
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)
+    testRuntimeOnly(libs.junit.vintage.engine)
+    testImplementation(libs.junit4)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.roborazzi)
+    testImplementation(libs.roborazzi.compose)
+    testImplementation(libs.compose.ui.test.junit4)
+    debugImplementation(libs.compose.ui.test.manifest)
 }

@@ -101,10 +101,15 @@ async function scanNow(kind, files, quiet) {
 }
 function notify(body) { if (Notification.isSupported()) new Notification({ title: 'Novrin Shield', body }).show(); }
 
+// Starts a scan without waiting for it; a failure resets the scanning state and is reported.
+function startScan(kind, files, quiet) {
+  return scanNow(kind, files, quiet).catch(e => { publish({ scanning: '', scanStarted: null }); say(`The scan could not finish. ${e.message}`); });
+}
+
 function setWatching(on) {
   if (watcher) { watcher.stop(); watcher = null; }
   if (on && fs.existsSync(DOWNLOADS)) {
-    watcher = new A.DownloadsWatcher({ dir: DOWNLOADS, onFile: f => scanNow('watch', [f], true) });
+    watcher = new A.DownloadsWatcher({ dir: DOWNLOADS, onFile: f => startScan('watch', [f], true) });
     watcher.start();
   }
 }
@@ -115,7 +120,7 @@ const ACTIONS = {
   checkup: () => checkup(),
   scan: kind => {
     if (kind !== 'quick' && kind !== 'full') throw new Error('unknown scan');
-    scanNow(kind).catch(e => { publish({ scanning: '', scanStarted: null }); say(`The scan could not finish. ${e.message}`); });
+    startScan(kind);
   },
   stopScan: () => { if (scanChild) { stopped = true; scanChild.kill('SIGTERM'); } },
   updateSignatures: () => updateSignatures(false),
@@ -218,7 +223,7 @@ function showMain() {
 
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
-  app.on('second-instance', (_e, argv) => (argv.includes('--scheduled-scan') ? scanNow('quick', null, true) : showMain()));
+  app.on('second-instance', (_e, argv) => (argv.includes('--scheduled-scan') ? startScan('quick', null, true) : showMain()));
   app.whenReady().then(async () => {
     data = app.getPath('userData');
     dbDir = path.join(data, 'clamav');
@@ -244,7 +249,7 @@ else {
     tray.on('click', togglePopover);
     tray.on('right-click', () => tray.popUpContextMenu(Menu.buildFromTemplate([
       { label: 'Open Novrin Shield', click: showMain },
-      { label: 'Quick scan', click: () => scanNow('quick') },
+      { label: 'Quick scan', click: () => startScan('quick') },
       { label: 'Check now', click: () => checkup() },
       { type: 'separator' }, { label: 'Quit Novrin Shield', role: 'quit' }])));
     setWatching(settings.watchDownloads);

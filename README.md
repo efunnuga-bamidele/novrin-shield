@@ -61,7 +61,7 @@ cd android && ./gradlew testDebugUnitTest lintDebug assembleDebug
 
 Novrin Shield for Mac (Apple Silicon and Intel). Install it from the Novrin Store, or download the
 `.dmg` from the [latest release](https://github.com/efunnuga-bamidele/novrin-shield/releases/latest):
-`novrin-shield-X.Y.Z-arm64.dmg` for Apple Silicon, `novrin-shield-X.Y.Z-x64.dmg` for Intel.
+`novrin-shield-X.Y.Z-universal.dmg`, which runs on Apple Silicon and Intel Macs.
 
 The app is not signed with an Apple Developer ID, so the first time macOS says it can't check the
 developer. Open it once from System Settings → Privacy & Security → Open Anyway (on older macOS,

@@ -227,14 +227,13 @@ jobs:
           version="$(cat VERSION)"
           rpm="novrin-shield-${version}-1.noarch.rpm"
           apk="novrin-shield-${version}.apk"
-          dmg_arm="novrin-shield-${version}-arm64.dmg"
-          dmg_x64="novrin-shield-${version}-x64.dmg"
+          dmg="novrin-shield-${version}-universal.dmg"
           awk -v v="${version}" '$0 == "## " v { on = 1; next } /^## / { on = 0 } on' CHANGELOG.md > dist/notes.md
           [[ -s dist/notes.md ]] || { echo "::error::CHANGELOG.md has no '## ${version}' section"; exit 1; }
           {
             printf '\nSHA-256:\n\n```\n'
-            (cd dist && sha256sum "${rpm}" "${apk}" "${dmg_arm}" "${dmg_x64}")
+            (cd dist && sha256sum "${rpm}" "${apk}" "${dmg}")
             printf '```\n'
           } >> dist/notes.md
-          gh release create "${TAG}" "dist/${rpm}" "dist/${apk}" "dist/${dmg_arm}" "dist/${dmg_x64}" \
+          gh release create "${TAG}" "dist/${rpm}" "dist/${apk}" "dist/${dmg}" \
             --repo "${GITHUB_REPOSITORY}" --title "Novrin Shield ${version}" --notes-file dist/notes.md

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">
+<!-- Novrin Shield emblem: updates: a turning arrow round a download. Original Novrin work. -->
+<defs>
+<linearGradient id="b" x1=".15" y1="0" x2=".85" y2="1"><stop offset="0" stop-color="#99f6e4"/><stop offset=".48" stop-color="#14b8a6"/><stop offset="1" stop-color="#0b4f57"/></linearGradient>
+<linearGradient id="h" x1="0" y1="0" x2="0" y2=".55"><stop offset="0" stop-color="#fff" stop-opacity=".6"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+<radialGradient id="s" cx=".5" cy="1.05" r=".7"><stop offset="0" stop-color="#0b4f57" stop-opacity=".9"/><stop offset="1" stop-color="#0b4f57" stop-opacity="0"/></radialGradient>
+<linearGradient id="w" gradientUnits="userSpaceOnUse" x1="0" y1="-24" x2="0" y2="24"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#d4e0ff"/></linearGradient>
+</defs>
+<g><path d="M60 16A44 44 0 1 1 59.99 16Z" fill="url(#b)"/><path d="M60 16A44 44 0 1 1 59.99 16Z" fill="url(#s)"/></g>
+<path d="M60 16A44 44 0 1 1 59.99 16Z" fill="url(#h)"/>
+<path d="M60 16A44 44 0 1 1 59.99 16Z" fill="none" stroke="#fff" stroke-opacity=".32" stroke-width="1.5"/>
+<g transform="translate(60 63)" opacity=".42"><path d="M17 -4A17 17 0 1 0 12 12" stroke="#0b4f57" fill="none" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><path d="M9 -17L24 -11L13 1Z" fill="#0b4f57" stroke="#0b4f57" stroke-width="2" stroke-linejoin="round"/><path d="M0 -7V5 M-5 0L0 5L5 0" stroke="#0b4f57" fill="none" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/></g>
+<g transform="translate(60 60)"><path d="M17 -4A17 17 0 1 0 12 12" stroke="url(#w)" fill="none" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><path d="M9 -17L24 -11L13 1Z" fill="url(#w)" stroke="url(#w)" stroke-width="2" stroke-linejoin="round"/><path d="M0 -7V5 M-5 0L0 5L5 0" stroke="url(#w)" fill="none" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/></g>
+</svg>

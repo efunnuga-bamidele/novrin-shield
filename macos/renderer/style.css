@@ -25,6 +25,8 @@
   --ease-out-back-12: linear(0, 0.1658, 0.3138, 0.4449, 0.5602, 0.6605, 0.7469, 0.8202, 0.8815, 0.9316, 0.9716, 1.0024, 1.025, 1.0403, 1.0492, 1.0527, 1.0519, 1.0475, 1.0406, 1.0322, 1.0231, 1.0145, 1.0071, 1.0019, 1);
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
+.defs { position: absolute; }
 html, body { margin: 0; height: 100%; color: var(--text); font: 14px -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif; -webkit-user-select: none; overflow: hidden; }
 body { background: linear-gradient(180deg, var(--bd-top), var(--bd-mid) 55%, var(--bd-bot)); }
 /* While the window is hidden nothing loops (the QML's `live`): renderer adds .paused to body. */
@@ -60,15 +62,16 @@ h1 { font-size: 22px; margin: 0 0 4px; } h2 { font-size: 13px; letter-spacing: .
 .tile { position: relative; background: linear-gradient(180deg, var(--glass-top), var(--glass-bot)); border: 1px solid var(--glass-border); border-radius: var(--radius-tile); padding: 16px; margin-bottom: 12px; overflow: hidden;
   transition: border-color .3s var(--ease-linear), opacity .3s var(--ease-linear); }
 .tile.interactive { cursor: pointer; } .tile.interactive:hover { border-color: var(--glass-hover); }
+[role="button"]:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .tile > .accent { position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(150deg, var(--c2), color-mix(in srgb, var(--c2), var(--c3) 50%) 55%, var(--c3)); opacity: 0; transition: opacity .3s var(--ease-linear); pointer-events: none; }
 .tile > .attn-glow { position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgba(251,191,36,.38), 0 0 24px -6px rgba(251,191,36,.45); opacity: 0; transition: opacity .3s var(--ease-linear); pointer-events: none; }
 .tile.active > .accent { opacity: 1; } .tile.attention > .attn-glow { opacity: 1; }
-.tile > :not(.accent):not(.attn-glow) { position: relative; }
+.tile > :where(:not(.accent):not(.attn-glow)) { position: relative; }
 .tile.waiting { opacity: .55; }
 .tile .emblem { position: absolute; right: 16px; top: 16px; width: 44px; height: 44px; }
 .tile .tile-name { font-size: 13px; font-weight: 600; color: var(--text2); padding-right: 52px; }
 .tile .tile-line { position: absolute; left: 16px; bottom: 14px; font-size: 20px; font-weight: 700; }
-.tile.ok .tile-line { color: var(--ok); } .tile.attention .tile-line { color: var(--attn); } .tile.unknown .tile-line, .tile.waiting .tile-line { color: var(--text3); font-size: 14px; }
+.tile.ok .tile-line { color: var(--ok); } .tile.attention .tile-line { color: var(--attn); } .tile.unknown .tile-line, .tile.waiting .tile-line, .tile.idle .tile-line { color: var(--text3); font-size: 14px; }
 
 /* FullView.qml:866-869: on Home the six tiles are placed by ui.tileRect and move 750 ms OutBack;
    the renderer sets --x, --y, --w, --h on each. The active tile (2x2) sits above the rest. */
@@ -76,7 +79,7 @@ h1 { font-size: 22px; margin: 0 0 4px; } h2 { font-size: 13px; letter-spacing: .
 .cell { position: absolute; left: 0; top: 0; margin: 0; width: var(--w, 0); height: var(--h, 0); transform: translate(var(--x, 0), var(--y, 0));
   transition: transform .75s var(--ease-out-back), width .75s var(--ease-out-back), height .75s var(--ease-out-back), opacity .3s var(--ease-linear), border-color .3s var(--ease-linear); }
 .cell.active { z-index: 1; }
-.cell .check-body { display: none; } .cell.active .check-body { display: block; } .cell.active .tile-name, .cell.active .tile-line, .cell.active > .emblem { display: none; }
+.cell .check-body { display: none; position: absolute; inset: 0; padding: 20px 24px; } .cell.active .check-body { display: block; } .cell.active .tile-name, .cell.active .tile-line, .cell.active > .emblem { display: none; }
 .check-body .verb { font-size: 34px; font-weight: 700; color: #fff; margin: 8px 0 24px; max-width: 58%; }
 .check-body .item { display: flex; align-items: center; gap: 12px; width: 260px; height: 32px; padding: 0 12px; margin-bottom: 8px; border-radius: var(--radius-row); background: var(--chip-fill); border: 1px solid var(--chip-border); }
 .check-body .big-emblem { position: absolute; right: 24px; top: 50%; width: min(62%, 180px); transform: translateY(-50%); }
@@ -84,7 +87,6 @@ h1 { font-size: 22px; margin: 0 0 4px; } h2 { font-size: 13px; letter-spacing: .
 /* HeroCard.qml: three faces cross-fade 900 ms (:37); seven still rings; ripples while working
    (:60-87); a breathing glow (:198-209); the emblem floats ±4 px (:210-215) */
 .hero { position: relative; overflow: hidden; border-radius: var(--radius-hero); padding: 24px; display: flex; gap: 24px; align-items: center; border: 1px solid var(--glass-border); background: var(--hero-off); }
-.hero.good { background: var(--hero-connected); }  /* the old markup; the new uses .hface layers */
 .popover .hero { flex-direction: column; text-align: center; gap: 12px; padding: 20px; }
 .hero > :not(.hface):not(.hero-art) { position: relative; z-index: 1; }
 .hface { position: absolute; inset: 0; opacity: 0; transition: opacity .9s var(--ease-linear); pointer-events: none; }
@@ -114,11 +116,6 @@ h1 { font-size: 22px; margin: 0 0 4px; } h2 { font-size: 13px; letter-spacing: .
 .score-ring.amber .arc { stroke: var(--attn); } .score-ring.none .arc { opacity: 0; }
 .score-ring .num { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 30px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .score-ring .num small { font-size: 12px; color: var(--text3); font-weight: 400; }
-/* the old ring markup (app.js ring()): kept until part 2 replaces it */
-.ring { position: relative; width: 120px; height: 120px; flex: none; }
-.ring svg { transform: rotate(-90deg); }
-.ring .num { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 30px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.ring .num small { font-size: 12px; color: var(--text3); font-weight: 400; }
 .grade { font-size: 34px; font-weight: 700; letter-spacing: -.02em; }
 .grade.good { color: var(--ok); } .grade.fair, .grade.attention { color: var(--attn); }
 
@@ -145,6 +142,7 @@ h1 { font-size: 22px; margin: 0 0 4px; } h2 { font-size: 13px; letter-spacing: .
 .round .label.pop { animation: label-pop .45s var(--ease-out-back-12) both; }
 @keyframes label-pop { from { opacity: 0; transform: scale(.7); } to { opacity: 1; transform: scale(1); } }
 .action-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 128px; display: flex; align-items: center; justify-content: center; }
+.action-bar .message { position: absolute; left: var(--gutter); top: 50%; transform: translateY(-50%); width: calc(50% - var(--gutter) - 80px); margin: 0; }
 
 /* StatusDot.qml: ok teal, attention amber; pulses 1 <-> .35, 500 ms each way while working (:62-68) */
 .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--unknown); }
@@ -186,3 +184,18 @@ pre { white-space: pre-wrap; font-size: 11px; color: var(--text3); max-height: 1
   *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; animation-delay: 0s !important; transition-duration: .001ms !important; transition-delay: 0s !important; }
   .bar i { width: 100%; }
 }
+
+/* Home in the window (FullView.qml:766-990): the idle hero, the done summary, the tiles, the round action */
+.page.home-page { padding: 0; overflow: hidden; display: flex; }
+.home > .hero { position: absolute; left: var(--gutter); right: var(--gutter); top: var(--gutter); height: 268px; }
+.home .hero-text { max-width: 56%; }
+.home .hero-text h1 { font-size: 34px; margin: 6px 0 8px; } .home .hero-text .sub { margin-bottom: 8px; }
+.home > .summary { position: absolute; left: var(--gutter); right: var(--gutter); top: var(--gutter); height: 136px; margin: 0; padding: 18px 24px; display: flex; align-items: center; gap: 40px; }
+.summary-lines .line { display: flex; align-items: center; gap: 8px; font-weight: 600; margin-bottom: 6px; }
+.check-body .overline { color: rgba(255,255,255,.85); }
+.check-body .item .dot { margin-left: 0; }
+.panel h2 { margin-top: 0; } .sheet-line { font-size: 22px; font-weight: 700; margin-bottom: 16px; }
+.sheet-line.tone-ok { color: var(--ok); } .sheet-line.tone-attention { color: var(--attn); } .sheet-line.tone-unknown { color: var(--text3); }
+.popover .hero-art .score-ring { position: absolute; left: 16px; top: 16px; }
+.popover .hero .sub { margin-bottom: 0; }
+.popover .hero { margin-bottom: 12px; }

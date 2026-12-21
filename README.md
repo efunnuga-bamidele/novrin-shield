@@ -57,6 +57,35 @@ The Gradle project is in `android/` (JDK 17, Android SDK with platform 35):
 cd android && ./gradlew testDebugUnitTest lintDebug assembleDebug
 ```
 
+## Mac
+
+Novrin Shield for Mac (Apple Silicon and Intel). Install it from the Novrin Store, or download the
+`.dmg` from the [latest release](https://github.com/efunnuga-bamidele/novrin-shield/releases/latest):
+`novrin-shield-X.Y.Z-arm64.dmg` for Apple Silicon, `novrin-shield-X.Y.Z-x64.dmg` for Intel.
+
+The app is not signed with an Apple Developer ID, so the first time macOS says it can't check the
+developer. Open it once from System Settings → Privacy & Security → Open Anyway (on older macOS,
+right-click the app and choose Open). After that it opens normally.
+
+It lives in the menu bar, with a security score from 0 to 100 (good from 80, shown in teal, amber
+below). The score uses FileVault, the firewall, stealth mode, System Integrity Protection,
+Gatekeeper, automatic security updates, encrypted DNS, Remote Login and Screen Sharing being off,
+and the screen lock.
+
+- **Virus scans**: ClamAV from Homebrew (the app offers to install it), run at the lowest priority.
+  Threats move to a quarantine; there is a weekly quick scan and optional watching of Downloads.
+- **Firewall and stealth mode**: the switches ask for the administrator password.
+- **Encrypted DNS**: Quad9, over HTTPS by default or TLS if you prefer. The app opens a profile and
+  you approve it in System Settings. macOS has no strict or opportunistic modes.
+
+There is no USB protection on Mac: macOS has no USBGuard equivalent.
+
+The Electron project is in `macos/`:
+
+```
+cd macos && npm ci && npm test && npm run dist:mac
+```
+
 ## Android release signing
 
 A `vX.Y.Z` tag builds the release APK signed with the app's key, which lives only in GitHub Actions

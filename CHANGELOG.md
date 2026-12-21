@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Mac**: a menu-bar app (Electron, Apple Silicon and Intel) with the security score, ClamAV scans with quarantine, firewall and stealth switches, and encrypted DNS through a Quad9 profile. Built as a `.dmg` by the release workflow and tested in CI. There is no USB protection on Mac.
+
 ## 1.2.0
 
 - **New look** on the desktop and on Android, the same design as Novrin VPN and Novrin Memory Guard.

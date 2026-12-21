@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.0
+
+- **Mac**: a menu-bar app (Electron, Apple Silicon and Intel) with the security score, ClamAV scans with quarantine, firewall and stealth switches, and encrypted DNS through a Quad9 profile. Built as a `.dmg` by the release workflow and tested in CI. There is no USB protection on Mac.
+- The Mac window moves like the Linux widget: a check-up that lights each area in turn, a score ring that counts up and animated switches.
+
 ## 1.2.0
 
 - **New look** on the desktop and on Android, the same design as Novrin VPN and Novrin Memory Guard.

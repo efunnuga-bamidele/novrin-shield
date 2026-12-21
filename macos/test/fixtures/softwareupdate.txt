@@ -1,0 +1,9 @@
+{
+    AutomaticCheckEnabled = 1;
+    AutomaticDownload = 1;
+    AutomaticallyInstallMacOSUpdates = 1;
+    ConfigDataInstall = 1;
+    CriticalUpdateInstall = 1;
+    LastResultCode = 2;
+    SplatEnabled = 1;
+}

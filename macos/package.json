@@ -1,0 +1,58 @@
+{
+  "name": "novrin-shield-mac",
+  "productName": "Novrin Shield",
+  "version": "1.3.0",
+  "description": "Novrin Shield for Mac: security score, ClamAV scans, firewall and encrypted DNS",
+  "main": "main.js",
+  "license": "MIT",
+  "author": "Bamidele Efunnuga",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/",
+    "dist:mac": "electron-builder --mac --publish never"
+  },
+  "build": {
+    "appId": "org.novrin.shield.mac",
+    "productName": "Novrin Shield",
+    "files": [
+      "main.js",
+      "preload.js",
+      "lib/**",
+      "renderer/**",
+      "assets/**"
+    ],
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "mac": {
+      "category": "public.app-category.utilities",
+      "icon": "build/icon.png",
+      "identity": "-",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "universal"
+          ]
+        }
+      ],
+      "extendInfo": {
+        "LSUIElement": true
+      },
+      "hardenedRuntime": false
+    },
+    "dmg": {
+      "artifactName": "novrin-shield-${version}-${arch}.dmg"
+    }
+  },
+  "devDependencies": {
+    "electron": "^39.8.10",
+    "electron-builder": "^26.18.0"
+  },
+  "allowScripts": {
+    "electron@39.8.10": true,
+    "electron-winstaller": false
+  }
+}

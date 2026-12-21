@@ -149,6 +149,9 @@ done
 %{plasmoiddir}/contents/images/emblem-usb.svg
 
 %changelog
+* Mon Dec 21 2026 Bamidele Efunnuga <bamideleefunnuga9@gmail.com> - 1.3.0-1
+- Novrin Shield for Mac (Apple Silicon and Intel)
+
 * Mon Dec 14 2026 Bamidele Efunnuga <bamideleefunnuga9@gmail.com> - 1.2.0-1
 - New look for the widget: a check-up with a moving active tile, a score ring, glass tiles, a settings sheet
 - Plain wording throughout; keyboard reach; a compact tray popup

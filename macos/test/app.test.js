@@ -51,3 +51,20 @@ test('downloads watcher: scans a finished file once; skips partial, hidden and p
     assert.deepEqual(seen, ['file.pdf']);
   } finally { w.stop(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('recordScan: a single-file watch scan never replaces the last real scan', () => {
+  const real = { kind: 'quick', result: 'clean', moved: [], notMoved: [], errors: [{}], log: 'x' };
+  const s = { lastScan: null };
+  assert.equal(A.recordScan(s, real), true);
+  assert.equal(s.lastScan.kind, 'quick'); assert.equal(s.lastScan.errors, 1); assert.ok(!('log' in s.lastScan));
+  assert.equal(A.recordScan(s, { ...real, kind: 'watch', result: 'infected' }), false);
+  assert.equal(s.lastScan.kind, 'quick'); assert.equal(s.lastScan.result, 'clean');
+  assert.equal(A.recordScan(s, { ...real, kind: 'scheduled' }), true);
+});
+
+test('scanMessage: a scan the user stopped says so', () => {
+  const r = { moved: [], infected: 0, result: 'incomplete' };
+  assert.equal(A.scanMessage(r, true), 'Scan stopped.');
+  assert.match(A.scanMessage(r, false), /could not be read/);
+  assert.match(A.scanMessage({ ...r, infected: 1 }, true), /could not be moved/);
+});

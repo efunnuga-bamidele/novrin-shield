@@ -87,10 +87,10 @@ function score(results) {
 }
 
 // --- Running the checks --------------------------------------------------------------------
-function run(file, args) {  // stdout and stderr together; never throws
-  return new Promise(resolve => {
+function run(file, args) {  // stdout and stderr together after a clean exit 0; rejects on any failure
+  return new Promise((resolve, reject) => {
     execFile(file, args, { timeout: 10000 }, (err, stdout, stderr) =>
-      resolve(`${stdout || ''}${stderr || ''}`));
+      (err ? reject(err) : resolve(`${stdout || ''}${stderr || ''}`)));
   });
 }
 function listening(port) {  // something accepts connections on this Mac's port: true, false or null
@@ -131,4 +131,4 @@ async function checkup({ sources = SOURCES, probe = listening } = {}) {
   return { results, score: score(results) };
 }
 
-module.exports = { CHECKS, GOOD_FROM, FAIR_FROM, OK, ATTENTION, UNKNOWN, band, parse, score, checkup, remoteStatus };
+module.exports = { CHECKS, GOOD_FROM, FAIR_FROM, OK, ATTENTION, UNKNOWN, band, parse, score, checkup, remoteStatus, run };

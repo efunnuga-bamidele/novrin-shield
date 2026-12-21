@@ -16,7 +16,8 @@ const SCHEDULED = process.argv.includes('--scheduled-scan');
 const HOME = os.homedir();
 const DOWNLOADS = path.join(HOME, 'Downloads');
 const AGENT = path.join(HOME, 'Library', 'LaunchAgents', `${sys.LABEL}.plist`);
-let data, dbDir, settingsFile, quarantine, settings;
+let data, dbDir, settingsFile, quarantine, allowList, settings;
+let stopped = false;
 let tray = null, popover = null, mainWin = null, watcher = null, scanChild = null;
 
 const state = {
@@ -82,21 +83,17 @@ async function scanNow(kind, files, quiet) {
   if (!av.signaturesPresent(dbDir) && !(await updateSignatures(quiet))) { if (!quiet) say('Scan definitions have not been downloaded yet.'); return null; }
   return exclusive(async () => {
     const visible = kind !== 'watch';
+    if (visible) stopped = false;
     if (visible) publish({ scanning: kind, scanStarted: Date.now(), message: '' });
     let r;
     try {
-      r = await av.scan({ kind, targets: scanTargets(kind, files), clamscan, dbDir, quarantine,
+      r = await av.scan({ kind, targets: scanTargets(kind, files), clamscan, dbDir, quarantine, allow: allowList,
         runner: cmd => av.runCommand(cmd, child => { if (visible) scanChild = child; }) });
     } catch (e) { r = { kind, result: 'error', infected: 0, moved: [], notMoved: [], errors: [], log: e.message, time: new Date().toISOString() }; }
     scanChild = null;
-    const { log, ...summary } = r;
-    settings.lastScan = { ...summary, errors: summary.errors.length };
-    A.saveSettings(settingsFile, settings);
-    const n = r.moved.length;
-    const message = n ? `Found ${n} harmful file${n === 1 ? '' : 's'} and moved ${n === 1 ? 'it' : 'them'} to quarantine.`
-      : r.infected ? `Found ${r.infected} harmful file${r.infected === 1 ? '' : 's'} that could not be moved.`
-      : r.result === 'clean' ? 'Scan finished. Nothing harmful found.'
-      : r.result === 'incomplete' ? 'Scan finished. Some files could not be read.' : 'The scan could not finish.';
+    const { log } = r;
+    if (A.recordScan(settings, r)) A.saveSettings(settingsFile, settings);
+    const message = A.scanMessage(r, visible && stopped);
     if (r.infected && (quiet || !(mainWin && mainWin.isVisible()))) notify(message);
     publish(visible ? { scanning: '', scanStarted: null, message, log } : {});
     return r;
@@ -116,8 +113,11 @@ function setWatching(on) {
 const bool = v => { if (typeof v !== 'boolean') throw new Error('expected true or false'); return v; };
 const ACTIONS = {
   checkup: () => checkup(),
-  scan: kind => { if (kind !== 'quick' && kind !== 'full') throw new Error('unknown scan'); scanNow(kind); },
-  stopScan: () => { if (scanChild) scanChild.kill('SIGTERM'); },
+  scan: kind => {
+    if (kind !== 'quick' && kind !== 'full') throw new Error('unknown scan');
+    scanNow(kind).catch(e => { publish({ scanning: '', scanStarted: null }); say(`The scan could not finish. ${e.message}`); });
+  },
+  stopScan: () => { if (scanChild) { stopped = true; scanChild.kill('SIGTERM'); } },
   updateSignatures: () => updateSignatures(false),
   async installClamav() {
     const cmd = A.brewInstallCommand(av.findTool('brew'));
@@ -130,7 +130,9 @@ const ACTIONS = {
   restore(id) {
     const meta = quarantine.list().find(m => m.id === id);
     if (meta && watcher) watcher.skip(meta.path);
-    quarantine.restore(String(id)); say('The file was put back where it was.');
+    const restored = quarantine.restore(String(id));
+    allowList.add(restored);  // not flagged again while its content is unchanged
+    say('The file was put back where it was.');
   },
   delete(id) { quarantine.delete(String(id)); say('The file was deleted for good.'); },
   async setWeekly(on) {
@@ -222,6 +224,7 @@ else {
     dbDir = path.join(data, 'clamav');
     settingsFile = path.join(data, 'settings.json');
     quarantine = new av.Quarantine(path.join(data, 'quarantine'));
+    allowList = new av.AllowList(path.join(data, 'allowlist.json'));
     settings = A.loadSettings(settingsFile);
     if (app.dock) app.dock.hide();
     if (SCHEDULED) {  // refresh the definitions, scan, notify on threats, exit

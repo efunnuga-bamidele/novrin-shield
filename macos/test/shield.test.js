@@ -185,3 +185,110 @@ test('EICAR test file is detected by real clamscan and quarantined', { skip: !cl
     assert.equal(q.list().length, 1);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+// --- Review fixes ------------------------------------------------------------------------------
+test('run(): a failed command rejects; empty output after exit 0 is just empty', async () => {
+  assert.equal(await checks.run('/usr/bin/true', []), '');
+  await assert.rejects(checks.run('/usr/bin/false', []));
+  await assert.rejects(checks.run('/nonexistent/tool', []));
+});
+
+test('a failed system_profiler is unknown, not "no profiles"; a clean empty exit is attention', async () => {
+  const failing = { dns: () => checks.run('/usr/bin/false', []) };
+  const clean = { dns: () => checks.run('/usr/bin/true', []) };
+  const base = Object.fromEntries(checks.CHECKS.map(c => [c.id, async () => '']));
+  const bad = await checks.checkup({ sources: { ...base, ...failing }, probe: async () => null });
+  const ok = await checks.checkup({ sources: { ...base, ...clean }, probe: async () => null });
+  assert.equal(bad.results.find(r => r.id === 'dns').status, UNKNOWN);
+  assert.equal(ok.results.find(r => r.id === 'dns').status, ATTENTION);
+});
+
+test('quarantine add: the record is on disk before the file moves, and is removed if the move fails', t => {
+  const dir = tmp();
+  try {
+    const q = new av.Quarantine(path.join(dir, 'q'));
+    const f = path.join(dir, 'a.bin'); fs.writeFileSync(f, 'x');
+    const real = fs.renameSync;
+    let sawRecord = null;
+    t.mock.method(fs, 'renameSync', (from, to) => {
+      if (String(to).endsWith('.quarantined')) {
+        sawRecord = fs.readdirSync(q.dir).filter(n => n.endsWith('.json'));
+        throw Object.assign(new Error('disk gone'), { code: 'EIO' });
+      }
+      return real(from, to);
+    });
+    assert.throws(() => q.add(f, 'T'), /disk gone/);
+    assert.equal(sawRecord.length, 1);                       // written first, mode 0600, atomically
+    assert.deepEqual(fs.readdirSync(q.dir), []);             // the failed move left no record or temp file
+    assert.ok(fs.existsSync(f));
+  } finally { t.mock.restoreAll(); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('quarantine record is written with mode 0600', () => {
+  const dir = tmp();
+  try {
+    const q = new av.Quarantine(path.join(dir, 'q'));
+    const f = path.join(dir, 'a.bin'); fs.writeFileSync(f, 'x');
+    const id = q.add(f, 'T');
+    assert.equal(fs.statSync(path.join(q.dir, `${id}.json`)).mode & 0o777, 0o600);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('quarantine list skips records that do not parse', () => {
+  const dir = tmp();
+  try {
+    const q = new av.Quarantine(path.join(dir, 'q'));
+    const f = path.join(dir, 'a.bin'); fs.writeFileSync(f, 'x');
+    const id = q.add(f, 'T');
+    fs.writeFileSync(path.join(q.dir, '20200101000000-deadbeef.json'), '{ not json');
+    fs.writeFileSync(path.join(q.dir, '20200101000001-deadbeef.json'), '');
+    assert.deepEqual(q.list().map(e => e.id), [id]);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('restore never overwrites a file that appears at the original path', t => {
+  const dir = tmp();
+  try {
+    const q = new av.Quarantine(path.join(dir, 'q'));
+    const f = path.join(dir, 'a.bin'); fs.writeFileSync(f, 'quarantined');
+    const id = q.add(f, 'T');
+    fs.writeFileSync(f, 'precious');  // created after the up-front check would have run
+    const exists = fs.existsSync;
+    t.mock.method(fs, 'existsSync', p => (p === f ? false : exists(p)));
+    assert.throws(() => q.restore(id), /already exists/);
+    assert.equal(fs.readFileSync(f, 'utf8'), 'precious');
+    assert.equal(q.list().length, 1);                         // still quarantined
+    assert.equal(fs.statSync(path.join(q.dir, `${id}.quarantined`)).mode & 0o777, 0);
+    // across volumes (no hard link): copy with COPYFILE_EXCL, same outcome
+    t.mock.method(fs, 'linkSync', () => { throw Object.assign(new Error('x'), { code: 'EXDEV' }); });
+    assert.throws(() => q.restore(id), /already exists/);
+    assert.equal(fs.readFileSync(f, 'utf8'), 'precious');
+    fs.rmSync(f);
+    assert.equal(q.restore(id), f);
+    assert.equal(fs.readFileSync(f, 'utf8'), 'quarantined');
+    assert.deepEqual(q.list(), []);
+  } finally { t.mock.restoreAll(); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('allow-list: a restored file is not re-quarantined until its content or path changes', async () => {
+  const dir = tmp(), link = tmp();
+  try {
+    const real = fs.realpathSync(dir);
+    const dl = path.join(link, 'Downloads');
+    fs.symlinkSync(real, dl);                                 // Downloads is a symlink
+    const f = path.join(real, 'a.bin'); fs.writeFileSync(f, 'v1');
+    const q = new av.Quarantine(path.join(real, 'q'));
+    const allow = new av.AllowList(path.join(real, 'allow.json'));
+    const runner = async () => ({ code: 1, out: `${f}: Evil FOUND\nScanned files: 1\n` });
+    const run = () => av.scan({ kind: 'watch', targets: [dl], clamscan: '/bin/false', dbDir: '/d', quarantine: q, allow, runner });
+    let id = (await run()).moved[0].id;
+    q.restore(id); allow.add(path.join(dl, 'a.bin'));         // added via the symlink, stored by real path
+    const same = await run();
+    assert.equal(same.result, 'clean'); assert.equal(same.allowed.length, 1); assert.equal(same.moved.length, 0);
+    assert.ok(fs.existsSync(f));
+    assert.equal(fs.statSync(path.join(real, 'allow.json')).mode & 0o777, 0o600);
+    fs.writeFileSync(f, 'v2 changed');                        // same path, different content
+    const changed = await run();
+    assert.equal(changed.moved.length, 1);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); fs.rmSync(link, { recursive: true, force: true }); }
+});

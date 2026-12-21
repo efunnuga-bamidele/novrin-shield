@@ -33,6 +33,22 @@ function saveSettings(file, settings) {
   fs.renameSync(`${file}.tmp`, file);
 }
 
+// A single-file Downloads (watch) scan never replaces the last real quick, full or scheduled result.
+function recordScan(settings, result) {
+  if (result.kind === 'watch') return false;
+  const { log, ...summary } = result;
+  settings.lastScan = { ...summary, errors: summary.errors.length };
+  return true;
+}
+function scanMessage(r, stopped) {
+  const n = r.moved.length;
+  if (n) return `Found ${n} harmful file${n === 1 ? '' : 's'} and moved ${n === 1 ? 'it' : 'them'} to quarantine.`;
+  if (r.infected) return `Found ${r.infected} harmful file${r.infected === 1 ? '' : 's'} that could not be moved.`;
+  if (stopped) return 'Scan stopped.';
+  return r.result === 'clean' ? 'Scan finished. Nothing harmful found.'
+    : r.result === 'incomplete' ? 'Scan finished. Some files could not be read.' : 'The scan could not finish.';
+}
+
 // Partial downloads (Chrome, Safari, Firefox) and hidden files are never scanned while they grow.
 const PARTIAL = /\.(crdownload|download|part|partial|tmp)$/i;
 const ignoredName = name => !name || name.startsWith('.') || PARTIAL.test(name);
@@ -67,4 +83,4 @@ class DownloadsWatcher {
 }
 
 module.exports = { trayLook, gradeWord, freshclamCommand, bootstrapCommand, bootoutCommand, brewInstallCommand,
-  loadSettings, saveSettings, ignoredName, DownloadsWatcher };
+  loadSettings, saveSettings, recordScan, scanMessage, ignoredName, DownloadsWatcher };

@@ -173,6 +173,14 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: macos/package-lock.json
+      - name: The Mac app version matches VERSION
+        run: |
+          want="$(cat ../VERSION)"
+          have="$(node -p "require('./package.json').version")"
+          if [[ "${have}" != "${want}" ]]; then
+            echo "::error::macos/package.json version ${have} does not match VERSION (${want})"
+            exit 1
+          fi
       - name: Install, test, build the dmgs
         run: npm ci && npm test && npm run dist:mac
       - name: Verify the app signatures

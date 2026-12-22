@@ -87,6 +87,13 @@ The app is written in Swift, in `macos/`. It builds on
 cd macos && scripts/test.sh && scripts/build-app.sh --dmg
 ```
 
+A release: push the tag, wait until GitHub has made the release, then add the signed `.dmg` from the Mac that holds the
+signing identity:
+
+```
+NOVRIN_SIGN=IDENTITY macos/scripts/attach-to-release.sh
+```
+
 ## Android release signing
 
 A `vX.Y.Z` tag builds the release APK signed with the app's key, which lives only in GitHub Actions

@@ -173,19 +173,14 @@ jobs:
         run: |
           git clone https://github.com/efunnuga-bamidele/novrin-kit ../novrin-kit
           git -C ../novrin-kit checkout --detach 7b2c7011645ba85e0b883d45fb2cc3dd92cd6f44
-      - name: Test, and build the dmg
+      # Only a check: the .dmg people get is signed and added afterwards with macos/scripts/attach-to-release.sh.
+      - name: Test, and build the app
         run: |
           scripts/test.sh
-          scripts/build-app.sh --dmg
+          scripts/build-app.sh
       - name: Verify the app signature
         run: codesign --verify --deep --strict "macos/.build/app/Novrin Shield.app"
         working-directory: .
-      - uses: actions/upload-artifact@v4
-        with:
-          name: novrin-shield-dmg
-          path: macos/.build/app/*.dmg
-          include-hidden-files: true
-          if-no-files-found: error
 
   release:
     needs: [test, rpm, android, macos]
@@ -202,10 +197,6 @@ jobs:
         with:
           name: novrin-shield-apk
           path: dist
-      - uses: actions/download-artifact@v4
-        with:
-          name: novrin-shield-dmg
-          path: dist
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -214,13 +205,12 @@ jobs:
           version="$(cat VERSION)"
           rpm="novrin-shield-${version}-1.noarch.rpm"
           apk="novrin-shield-${version}.apk"
-          dmg="novrin-shield-${version}-universal.dmg"
           awk -v v="${version}" '$0 == "## " v { on = 1; next } /^## / { on = 0 } on' CHANGELOG.md > dist/notes.md
           [[ -s dist/notes.md ]] || { echo "::error::CHANGELOG.md has no '## ${version}' section"; exit 1; }
           {
             printf '\nSHA-256:\n\n```\n'
-            (cd dist && sha256sum "${rpm}" "${apk}" "${dmg}")
+            (cd dist && sha256sum "${rpm}" "${apk}")
             printf '```\n'
           } >> dist/notes.md
-          gh release create "${TAG}" "dist/${rpm}" "dist/${apk}" "dist/${dmg}" \
+          gh release create "${TAG}" "dist/${rpm}" "dist/${apk}" \
             --repo "${GITHUB_REPOSITORY}" --title "Novrin Shield ${version}" --notes-file dist/notes.md

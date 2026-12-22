@@ -12,7 +12,7 @@ import Testing
     var answers: [String: Answer] = [:], noticeTakes = 0.0, confirms = true, tools: Set<String> = ["clamscan", "freshclam", "brew"], step = 0.0
     /// A program in here runs until it is stopped, or taken out again
     var slow: Set<String> = []
-    private(set) var most = 0
+    private(set) var most = 0, ended = 0
     private var now = 0
 
     init() {
@@ -37,7 +37,7 @@ import Testing
     private func run(_ line: Line, _ stopper: Stopper) async -> Answer {
         let name = name(line)
         ran.append(line); now += 1; most = max(most, now)
-        defer { now -= 1 }
+        defer { now -= 1; ended += 1 }
         while slow.contains(name) { if stopper.isStopped { return Answer(code: 143, out: "") }; try? await Task.sleep(for: .milliseconds(10)) }
         return answers[name] ?? Answer(code: 0, out: name == "clamscan" ? "Scanned files: 1\n" : "")
     }
@@ -156,6 +156,21 @@ import Testing
         mac.noticeTakes = 30; mac.put("Downloads/bad.bin"); await m.scan(.quick)
         let began = Date(); await m.told(within: 0.2)
         #expect(Date().timeIntervalSince(began) < 3)
+    }
+    /// The scanner is done, and a large file that was put back is being compared: the moment to quit in.
+    @Test func leavingBeforeTheFilesAreMoved() async throws {
+        let mac = FakeMac(), big = mac.put("Downloads/big.bin"), bad = mac.put("Downloads/bad.bin")
+        let file = try FileHandle(forWritingTo: URL(filePath: big)); try file.truncate(atOffset: 1 << 30); try file.close()
+        try AllowList(folder: AppFolder(url: mac.home.appending(path: "Support"))).add(big)
+        let m = mac.model()
+        mac.answers["clamscan"] = Answer(code: 1, out: "\(big): Evil FOUND\n\(bad): Evil FOUND\nScanned files: 2\n")
+        async let scan: () = m.scan(.quick)
+        await wait { mac.ended == 1 }
+        try await Task.sleep(for: .milliseconds(30))
+        #expect(m.settings.lastScan == nil && m.isWorking, "the app waits for the result")
+        m.stopEverything(); await scan
+        #expect(mac.ran.count == 1 && mac.has("Downloads/bad.bin") && m.settings.lastScan?.notMoved.map(\.path) == [bad] && !m.isWorking)
+        #expect(m.note?.text.hasPrefix("The scan was stopped before 1 harmful file could be moved.") == true)
     }
     @Test func anUpdateSomeoneStoppedIsBegunAgain() async throws {
         let mac = FakeMac(), m = mac.model()

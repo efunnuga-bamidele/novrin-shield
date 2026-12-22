@@ -57,8 +57,15 @@ struct Note: Equatable, Identifiable { let id = UUID(); let text: String, isProb
     @ObservationIgnored private var isEmptying = false
     @ObservationIgnored private var fading: Task<Void, Never>?
     @ObservationIgnored private var reading: Task<Findings, Never>?
-    @ObservationIgnored private var updating: Task<Bool, Never>?
-    @ObservationIgnored private var line: Task<Void, Never>?
+    @ObservationIgnored private var isUpdating = false
+    /// How the last update of the definitions ended; nil when it was stopped
+    @ObservationIgnored private var updated: Bool?
+    /// Whether a scan has its turn
+    @ObservationIgnored private var isScanning = false
+    /// What has to reach its end before the app goes: a scan is over when its files are moved and its result is kept.
+    @ObservationIgnored private var jobs = 0
+    @ObservationIgnored private var isLeaving = false
+    @ObservationIgnored private var telling: Task<Void, Never>?
     @ObservationIgnored private var stoppers: [ObjectIdentifier: Stopper] = [:]
     @ObservationIgnored private var scanStopper: Stopper?
     @ObservationIgnored private var isSkipping = false
@@ -143,6 +150,7 @@ struct Note: Equatable, Identifiable { let id = UUID(); let text: String, isProb
     // MARK: Scans
 
     private func run(_ line: Line, _ stopper: Stopper = Stopper()) async -> Answer {
+        guard !isLeaving else { return Answer(code: 143, out: "") }
         stoppers[ObjectIdentifier(stopper)] = stopper
         defer { stoppers[ObjectIdentifier(stopper)] = nil }
         return await mac.run(line, stopper)
@@ -168,29 +176,38 @@ struct Note: Equatable, Identifiable { let id = UUID(); let text: String, isProb
 
     /// One at a time: each loads all the definitions. Returns what stood in the way.
     private func scan(_ kind: ScanResult.Kind, _ targets: [String], _ stopper: Stopper, isQuiet: Bool = false) async -> String? {
+        guard !isLeaving else { return nil }
         guard let clamscan = mac.tool("clamscan") else { return "The file scanner is not installed." }
         if !ClamAV.hasDefinitions(database.url) {
             let updated = await update(isQuiet: isQuiet, stopper)
-            if stopper.isStopped { return nil }
+            if stopper.isStopped || isLeaving { if !isQuiet { say("Scan stopped.") }; return nil }
             guard updated else { return "Scan definitions have not been downloaded yet." }
         }
-        let before = line
-        let mine = Task {
-            await before?.value
-            guard !stopper.isStopped else { return isQuiet ? () : say("Scan stopped.") }
-            let scan = Scan(kind: kind, targets: targets, clamscan: clamscan, database: database.url, quarantine: quarantine, allowed: allowed)
-            let (result, log) = await Task.detached { [self] in await scan.run { await self.run($0, stopper) } }.value
-            let words = Words.finished(result, stopped: stopper.isStopped)
-            // One that was stopped says nothing new, unless it had found something already.
-            if kind != .watch, !stopper.isStopped || result.infected > 0 { settings.lastScan = result; save() }
-            quarantined = quarantine.list()
-            if !isQuiet { self.log = log; say(words, isProblem: result.infected > 0) }
-            else if result.infected > 0 { say(words, isProblem: true) }
-            if result.infected > 0, isQuiet || !hasWindow { await mac.notify(words) }
+        while isScanning, !stopper.isStopped, !isLeaving { try? await Task.sleep(for: .milliseconds(50)) }
+        guard !stopper.isStopped, !isLeaving else { if !isQuiet { say("Scan stopped.") }; return nil }
+        isScanning = true; jobs += 1
+        defer { isScanning = false; jobs -= 1 }
+        let scan = Scan(kind: kind, targets: targets, clamscan: clamscan, database: database.url, quarantine: quarantine, allowed: allowed)
+        let (result, log) = await Task.detached { [self] in await scan.run { await self.run($0, stopper) } }.value
+        let isStopped = stopper.isStopped || isLeaving, words = Words.finished(result, stopped: isStopped)
+        // One that was stopped says nothing new, unless it had found something already.
+        if kind != .watch, !isStopped || result.infected > 0 { settings.lastScan = result; save() }
+        quarantined = quarantine.list()
+        if !isQuiet { self.log = log; say(words, isProblem: result.infected > 0) }
+        else if result.infected > 0 { say(words, isProblem: true) }
+        if result.infected > 0, isQuiet || !hasWindow {
+            // Not waited for: macOS may first ask a person whether it may show it.
+            telling = Task { [mac] in await mac.notify(words) }
         }
-        line = mine
-        await mine.value
         return nil
+    }
+    /// Until the last notification is out, or so many seconds.
+    func told(within seconds: Double) async {
+        guard let telling else { return }
+        let end = Date().addingTimeInterval(seconds)
+        var isOut = false
+        Task { await telling.value; isOut = true }
+        while !isOut, Date() < end { try? await Task.sleep(for: .milliseconds(50)) }
     }
 
     func updateDefinitions() async {
@@ -200,18 +217,19 @@ struct Note: Equatable, Identifiable { let id = UUID(); let text: String, isProb
         say(done ? "Scan definitions are up to date." : "Scan definitions could not be updated.", isProblem: !done)
     }
     private func update(isQuiet: Bool, _ stopper: Stopper = Stopper()) async -> Bool {
-        if let updating { return await updating.value }
+        while isUpdating {
+            if stopper.isStopped || isLeaving { return false }
+            try? await Task.sleep(for: .milliseconds(50))
+            // One that someone else stopped is begun again.
+            if !isUpdating, let updated { return updated }
+        }
         guard let freshclam = mac.tool("freshclam"), let line = try? ClamAV.update(freshclam, database: database) else { return false }
         let isMine = !isQuiet && busy == nil
         if isMine { busy = .definitions }
-        let task = Task {
-            let answer = await run(line, stopper)
-            if !isQuiet { log = answer.out }
-            return answer.code == 0
-        }
-        updating = task
-        let done = await task.value
-        updating = nil
+        isUpdating = true
+        let answer = await run(line, stopper), done = answer.code == 0
+        if !isQuiet { log = answer.out }
+        isUpdating = false; updated = stopper.isStopped ? nil : done
         if isMine { busy = nil }
         look()
         return done
@@ -231,8 +249,9 @@ struct Note: Equatable, Identifiable { let id = UUID(); let text: String, isProb
     func openHomebrew() { mac.open(URL(string: "https://brew.sh")!) }
 
     /// Whether something runs that has to be ended before the app goes.
-    var isWorking: Bool { !stoppers.isEmpty }
-    func stopEverything() { arrived = []; watch?.stop(); watch = nil; stoppers.values.forEach { $0.stop() } }
+    var isWorking: Bool { jobs > 0 || !stoppers.isEmpty }
+    /// For good: nothing begins after this.
+    func stopEverything() { isLeaving = true; arrived = []; watch?.stop(); watch = nil; stoppers.values.forEach { $0.stop() } }
 
     // MARK: Downloads
 
@@ -287,13 +306,15 @@ struct Note: Equatable, Identifiable { let id = UUID(); let text: String, isProb
 
     func setWeekly(_ on: Bool) async {
         let uid = getuid()
-        _ = await run(MacOS.unload(uid: uid))
+        jobs += 1 // never left half done
+        defer { jobs -= 1 }
+        _ = await mac.run(MacOS.unload(uid: uid), Stopper())
         if on {
             do {
                 try FileManager.default.createDirectory(at: agent.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try Data(MacOS.weeklyScan(program: mac.program).utf8).write(to: agent, options: .atomic)
             } catch { look(); return say(error) }
-            let answer = await run(MacOS.load(agent, uid: uid))
+            let answer = await mac.run(MacOS.load(agent, uid: uid), Stopper())
             if answer.code == 0 { say("A quick scan will run every Monday at noon.") }
             else {
                 try? FileManager.default.removeItem(at: agent)

@@ -9,7 +9,7 @@ import Testing
     let home: URL
     private(set) var ran: [Line] = [], notices: [String] = [], opened: [URL] = [], asked: [String] = [], allowed = 0, readings = 0
     var findings: Findings = Dictionary(uniqueKeysWithValues: Check.ID.allCases.map { ($0, .ok) })
-    var answers: [String: Answer] = [:], confirms = true, tools: Set<String> = ["clamscan", "freshclam", "brew"], step = 0.0
+    var answers: [String: Answer] = [:], noticeTakes = 0.0, confirms = true, tools: Set<String> = ["clamscan", "freshclam", "brew"], step = 0.0
     /// A program in here runs until it is stopped, or taken out again
     var slow: Set<String> = []
     private(set) var most = 0
@@ -30,7 +30,7 @@ import Testing
         let tools = tools
         return ShieldModel(folder: AppFolder(url: home.appending(path: "Support")), mac: MacParts(
             findings: { await self.read() }, run: { await self.run($0, $1) }, tool: { tools.contains($0) ? "/t/\($0)" : nil }, home: home.path, program: "/A/Novrin Shield",
-            open: { self.opened.append($0) }, allowNotices: { self.allowed += 1 }, notify: { self.notices.append($0) }, setOpenAtLogin: { _ in }, opensAtLogin: { false },
+            open: { self.opened.append($0) }, allowNotices: { self.allowed += 1 }, notify: { if self.noticeTakes > 0 { try? await Task.sleep(for: .seconds(self.noticeTakes)) }; self.notices.append($0) }, setOpenAtLogin: { _ in }, opensAtLogin: { false },
             confirm: { m, _, _, _ in self.asked.append(m); return self.confirms }, step: { self.step }), version: "1")
     }
     private func read() async -> Findings { readings += 1; let f = findings; try? await Task.sleep(for: .milliseconds(20)); return f }
@@ -86,11 +86,11 @@ import Testing
     @Test func scanFindsMovesAndTells() async {
         let mac = FakeMac(), bad = mac.put("Downloads/bad.bin"), m = mac.model()
         mac.answers["clamscan"] = Answer(code: 1, out: "\(bad): Evil FOUND\nScanned files: 1\n")
-        await m.scan(.quick)
+        await m.scan(.quick); await m.told(within: 5)
         #expect(!mac.has("Downloads/bad.bin") && m.quarantined.map(\.path) == [bad] && m.note?.isProblem == true && mac.notices.count == 1 && m.scanning == nil)
         #expect(ShieldCore.Settings.load(AppFolder(url: mac.home.appending(path: "Support"))).lastScan?.infected == 1)
         m.hasWindow = true; mac.put("Downloads/bad.bin")
-        await m.scan(.quick)
+        await m.scan(.quick); await m.told(within: 5)
         #expect(mac.notices.count == 1, "the window shows it")
         // Putting one back needs a yes, and the next scan leaves it alone
         await m.delete(m.quarantined[0])
@@ -111,8 +111,10 @@ import Testing
         #expect(m.scanning?.kind == .full && mac.ran.count == 1, "it waits, and shows that at once")
         await m.scan(.quick) // one is asked for already
         m.stopScan()
+        await asked
+        #expect(m.scanning == nil && mac.ran.count == 1, "it stops while the other still runs")
         mac.slow = []
-        await quiet; await asked
+        await quiet
         #expect(mac.ran.count == 1 && m.note?.text == "Scan stopped." && mac.most == 1 && m.settings.lastScan?.kind == .quick)
         mac.slow = ["clamscan"]
         async let again: () = m.scan(.full)
@@ -120,6 +122,53 @@ import Testing
         #expect(m.isWorking)
         m.stopScan(); await again
         #expect(m.note?.text == "Scan stopped." && !m.isWorking && m.settings.lastScan?.kind == .quick, "the last whole scan stays")
+    }
+    @Test func leavingStartsNothingNew() async {
+        let mac = FakeMac(), m = mac.model()
+        mac.slow = ["clamscan"]
+        async let one: () = m.scan(.full)
+        await wait { mac.ran.count == 1 }
+        async let two: () = m.scanQuietly()
+        try? await Task.sleep(for: .milliseconds(100))
+        m.stopEverything()
+        await one; await two
+        #expect(mac.ran.count == 1 && !m.isWorking)
+    }
+    @Test func leavingDuringTheUpdateDoesNotScan() async {
+        let mac = FakeMac(), m = mac.model()
+        mac.slow = ["freshclam"]
+        async let weekly: () = m.scanQuietly(updateFirst: true)
+        await wait { mac.ran.count == 1 }
+        m.stopEverything(); await weekly
+        #expect(mac.names() == ["freshclam"] && !m.isWorking)
+    }
+    @Test func aScanIsWorkUntilItsResultIsKept() async {
+        let mac = FakeMac(), bad = mac.put("Downloads/bad.bin"), m = mac.model()
+        mac.answers["clamscan"] = Answer(code: 1, out: "\(bad): Evil FOUND\nScanned files: 1\n")
+        mac.noticeTakes = 0.3
+        async let scan: () = m.scan(.quick)
+        var early = false
+        await wait { if !mac.ran.isEmpty, m.settings.lastScan == nil, !m.isWorking { early = true }; return m.settings.lastScan != nil }
+        await scan
+        #expect(!early && !m.isWorking && m.scanning == nil && mac.notices.isEmpty, "a question about notifications holds nothing up")
+        await m.told(within: 5)
+        #expect(mac.notices.count == 1)
+        mac.noticeTakes = 30; mac.put("Downloads/bad.bin"); await m.scan(.quick)
+        let began = Date(); await m.told(within: 0.2)
+        #expect(Date().timeIntervalSince(began) < 3)
+    }
+    @Test func anUpdateSomeoneStoppedIsBegunAgain() async throws {
+        let mac = FakeMac(), m = mac.model()
+        try FileManager.default.removeItem(at: mac.home.appending(path: "Support/clamav/daily.cld"))
+        mac.slow = ["freshclam"]
+        async let asked: () = m.scan(.quick)
+        await wait { mac.ran.count == 1 }
+        async let quiet: () = m.scanQuietly()
+        try? await Task.sleep(for: .milliseconds(100))
+        m.stopScan(); await asked
+        await wait { mac.ran.count == 2 }
+        mac.slow = []; await quiet
+        #expect(mac.names() == ["freshclam", "freshclam", "clamscan"])
     }
     @Test func definitionsComeFirst() async throws {
         let mac = FakeMac(), m = mac.model()

@@ -61,6 +61,15 @@ public struct ScanResult: Codable, Equatable, Sendable {
     public var infected = 0, moved: [Threat] = [], notMoved: [Threat] = [], allowed: [Threat] = [], errors = 0
     public var when: Date? { Stamp.date(time) }
 
+    /// Version 1.3 left some of these out when a scan had failed.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        time = try c.decode(String.self, forKey: .time); kind = try c.decode(Kind.self, forKey: .kind); result = try c.decode(Outcome.self, forKey: .result)
+        scanned = try? c.decode(Int.self, forKey: .scanned)
+        infected = (try? c.decode(Int.self, forKey: .infected)) ?? 0; errors = (try? c.decode(Int.self, forKey: .errors)) ?? 0
+        moved = (try? c.decode([Threat].self, forKey: .moved)) ?? []; notMoved = (try? c.decode([Threat].self, forKey: .notMoved)) ?? []; allowed = (try? c.decode([Threat].self, forKey: .allowed)) ?? []
+    }
+
     public init(kind: Kind, result: Outcome, scanned: Int? = nil) { time = Stamp.text(); self.kind = kind; self.result = result; self.scanned = scanned }
 }
 
@@ -86,12 +95,26 @@ public struct Scan: Sendable {
         let isClean = answer.code == 0 || answer.code == 1 && !permitted.isEmpty
         var result = ScanResult(kind: kind, result: !threats.isEmpty ? .infected : isClean ? .clean : output.scanned ?? 0 > 0 ? .incomplete : .error, scanned: output.scanned)
         result.infected = threats.count; result.allowed = permitted; result.errors = output.unread
+        let confirmed = await confirm(threats, real, database, run)
         for var threat in threats {
-            // Only regular files that really are inside the targets
-            if let place = Disk.realPath(threat.path), Self.isInside(place, real), Disk.isRegular(threat.path), let id = try? quarantine.add(threat.path, threat: threat.threat) {
+            if let shape = confirmed[threat.path], FileShape(threat.path) == shape, let id = try? quarantine.add(threat.path, threat: threat.threat) {
                 threat.id = id; result.moved.append(threat)
             } else { result.notMoved.append(threat) }
         }
         return (result, answer.out)
+    }
+
+    /// The files that may be moved. A name with a line break in it can make the scanner's words point at another file, and
+    /// a file can change during a long scan, so each is scanned again under its own name first. Only regular files that
+    /// really are inside the targets.
+    private func confirm(_ threats: [ScanResult.Threat], _ real: [String], _ database: String, _ run: (Line) async -> Answer) async -> [String: FileShape] {
+        var shapes: [String: FileShape] = [:], confirmed: [String: FileShape] = [:]
+        for path in threats.map(\.path) where Disk.realPath(path) == path && Self.isInside(path, real) { shapes[path] = FileShape(path) }
+        let paths = shapes.keys.sorted()
+        for start in stride(from: 0, to: paths.count, by: 200) {
+            let answer = await run(ClamAV.scan(clamscan, database: database, leavingOut: [], targets: Array(paths[start..<min(start + 200, paths.count)])))
+            for threat in ClamAV.parse(answer.out).threats { if let shape = shapes[threat.path] { confirmed[threat.path] = shape } }
+        }
+        return confirmed
     }
 }

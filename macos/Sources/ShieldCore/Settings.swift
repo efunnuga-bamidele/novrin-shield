@@ -21,8 +21,9 @@ public struct Settings: Equatable, Sendable, Codable {
 /// What the app says about a scan.
 public enum Words {
     public static func finished(_ r: ScanResult, stopped: Bool) -> String {
-        let n = r.moved.count
-        if n > 0 { return "Found \(n) harmful file\(n == 1 ? "" : "s") and moved \(n == 1 ? "it" : "them") to quarantine." }
+        let n = r.moved.count, left = r.infected - n
+        if n > 0 { return "Found \(r.infected) harmful file\(r.infected == 1 ? "" : "s") and moved \(left > 0 ? "\(n)" : n == 1 ? "it" : "them") to quarantine." + (left > 0 ? " \(left) could not be moved." : "") }
+        if r.infected > 0, stopped { return "The scan was stopped before \(r.infected) harmful file\(r.infected == 1 ? "" : "s") could be moved. Scan again to move \(r.infected == 1 ? "it" : "them")." }
         if r.infected > 0 { return "Found \(r.infected) harmful file\(r.infected == 1 ? "" : "s") that could not be moved." }
         if stopped { return "Scan stopped." }
         switch r.result {

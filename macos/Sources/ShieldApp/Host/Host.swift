@@ -50,7 +50,7 @@ import SwiftUI
         driver = Driver(self, launch.folder.url.path)
         #endif
         if launch.isScheduled {
-            Task { await model.scanQuietly(updateFirst: true); if !isHandingOver { quit() } }
+            Task { await model.scanQuietly(updateFirst: true); await model.told(within: 60); if !isHandingOver { quit() } }
             return
         }
         let event = NSAppleEventManager.shared().currentAppleEvent
@@ -79,7 +79,6 @@ import SwiftUI
         model.stopEverything()
         Task {
             while model.isWorking { try? await Task.sleep(for: .milliseconds(50)) }
-            try? await Task.sleep(for: .milliseconds(200))
             sender.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater

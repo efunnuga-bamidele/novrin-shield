@@ -9,10 +9,18 @@ enum Stamp {
     static func date(_ text: String) -> Date? { (try? style.parse(text)) ?? (try? Date.ISO8601FormatStyle().parse(text)) }
 }
 
+/// A regular file as it was: the same again means it has not changed.
+struct FileShape: Equatable {
+    let inode: UInt64, size: Int64, seconds: Int, nanoseconds: Int
+    init?(_ path: String) {
+        guard let s = Disk.info(path), s.st_mode & S_IFMT == S_IFREG else { return nil }
+        inode = UInt64(s.st_ino); size = Int64(s.st_size); seconds = s.st_mtimespec.tv_sec; nanoseconds = s.st_mtimespec.tv_nsec
+    }
+}
+
 enum Disk {
     static func realPath(_ path: String) -> String? { realpath(path, nil).map { defer { free($0) }; return String(cString: $0) } }
     static func info(_ path: String) -> stat? { var s = stat(); return lstat(path, &s) == 0 ? s : nil }
-    static func isRegular(_ path: String) -> Bool { info(path).map { $0.st_mode & S_IFMT == S_IFREG } ?? false }
     static func problem(_ code: Int32 = errno) -> Refusal { Refusal(String(cString: strerror(code)) + ".") }
 
     /// A rename, or a copy and a removal onto another disk. The copy keeps everything macOS stores with the file.

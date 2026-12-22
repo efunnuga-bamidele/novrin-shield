@@ -3,10 +3,8 @@ import Foundation
 
 /// Watches a folder and hands over each new or changed file once it has been left alone for a while.
 @MainActor public final class FolderWatch {
-    /// A file as it was: the same again means nothing new to scan.
-    struct Shape: Equatable { let inode: UInt64, size: Int64, seconds: Int, nanoseconds: Int }
     private let folder: String, settle: Duration, found: (String) -> Void
-    private var stream: FSEventStreamRef?, waiting: [String: Task<Void, Never>] = [:], known: [String: Shape] = [:]
+    private var stream: FSEventStreamRef?, waiting: [String: Task<Void, Never>] = [:], known: [String: FileShape] = [:]
 
     /// Downloads still under way (Chrome, Safari, Firefox) and hidden files are left alone.
     public nonisolated static func isIgnored(_ name: String) -> Bool { name.isEmpty || name.hasPrefix(".") || ["crdownload", "download", "part", "partial", "tmp"].contains((name as NSString).pathExtension.lowercased()) }
@@ -35,25 +33,22 @@ import Foundation
         waiting.values.forEach { $0.cancel() }; waiting = [:]
     }
     /// This file, as it is now, was dealt with: put back from quarantine, for one.
-    public func know(_ path: String) { if let real = Disk.realPath(path) { known[real] = Self.shape(real) } }
+    public func know(_ path: String) { if let real = Disk.realPath(path) { known[real] = FileShape(real) } }
 
-    private static func shape(_ path: String) -> Shape? {
-        Disk.info(path).flatMap { $0.st_mode & S_IFMT == S_IFREG ? Shape(inode: UInt64($0.st_ino), size: Int64($0.st_size), seconds: $0.st_mtimespec.tv_sec, nanoseconds: $0.st_mtimespec.tv_nsec) : nil }
-    }
     private func saw(_ path: String) {
         let place = path as NSString
         guard stream != nil, place.deletingLastPathComponent == folder, !Self.isIgnored(place.lastPathComponent), waiting[path] == nil else { return }
         waiting[path] = Task { [weak self, settle] in
-            var last: Shape?
+            var last: FileShape?
             while (try? await Task.sleep(for: settle)) != nil {
-                guard let now = Self.shape(path) else { break }
+                guard let now = FileShape(path) else { break }
                 if now == last { self?.settled(path, now); break }
                 last = now
             }
             if !Task.isCancelled { self?.waiting[path] = nil }
         }
     }
-    private func settled(_ path: String, _ now: Shape) {
+    private func settled(_ path: String, _ now: FileShape) {
         guard stream != nil, known[path] != now else { return }
         known[path] = now
         found(path)

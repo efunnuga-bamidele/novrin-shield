@@ -161,7 +161,7 @@ struct Reference: Decodable {
         let r = await scan(place, [place.url.path + "/in"], Answer(code: 1, out: said))
         #expect(r.result == .infected && r.infected == 4 && r.moved.map(\.path) == [inside] && r.moved[0].id != nil && r.notMoved.count == 3)
         #expect(text(outside) == "x" && text(near) == "x" && Disk.info(inside) == nil)
-        #expect(Words.finished(r, stopped: false) == "Found 1 harmful file and moved it to quarantine.")
+        #expect(Words.finished(r, stopped: false) == "Found 4 harmful files and moved 1 to quarantine. 3 could not be moved.")
     }
     @Test func outcomes() async {
         let place = Place(); _ = place.file("in/a")
@@ -189,6 +189,25 @@ struct Reference: Decodable {
         let line = ClamAV.scan("/c/clamscan", database: "/d", leavingOut: ["/A b/q.(1)"], targets: ["/x", "-y"])
         #expect(line.program == "/usr/bin/nice" && Array(line.args.prefix(5)) == ["-n", "19", "/usr/sbin/taskpolicy", "-b", "/c/clamscan"])
         #expect(line.args.contains("--database=/d") && line.args.contains(#"--exclude-dir=^/A b/q\.\(1\)(/|$)"#) && line.args.suffix(3) == ["--", "/x", "-y"])
+    }
+    /// A folder's name can hold a line break, and so point the scanner's words at another file.
+    @Test(.enabled(if: ClamAV.tool("clamscan") != nil)) func aForgedPathMovesNothingElse() async throws {
+        let place = Place(), marker = "novrin harmless marker", md5 = Insecure.MD5.hash(data: Data(marker.utf8)).map { String(format: "%02x", $0) }.joined()
+        _ = place.file("db/t.hdb", "\(md5):\(marker.utf8.count):Novrin.Test\n")
+        let innocent = place.file("home/Documents/tax.pdf", "my taxes"), harmful = place.file("home/a\n" + innocent, marker), plain = place.file("home/plain.bin", marker)
+        let r = await Scan(kind: .full, targets: [place.url.path + "/home"], clamscan: ClamAV.tool("clamscan")!, database: place.url.appending(path: "db"), quarantine: Quarantine(folder: place.folder("q")), allowed: AllowList(folder: place.folder("s"))).run { await Command.run($0) }.result
+        #expect(text(innocent) == "my taxes" && text(harmful) == marker && r.moved.map(\.path) == [plain] && r.notMoved.count == 1 && r.result == .infected)
+    }
+    @Test func aFileReplacedMeanwhileStays() async {
+        let place = Place(), f = place.file("in/a.bin", "bad"), said = "\(f): Evil FOUND\nScanned files: 1\n"
+        var runs = 0
+        let r = await Scan(kind: .full, targets: [place.url.path + "/in"], clamscan: "/c", database: URL(filePath: "/d"), quarantine: Quarantine(folder: place.folder("q")), allowed: AllowList(folder: place.folder("s"))).run { _ in
+            runs += 1
+            if runs == 2 { _ = place.file("in/a.bin", "a good one") }
+            return Answer(code: 1, out: said)
+        }.result
+        #expect(runs == 2 && r.moved.isEmpty && r.notMoved.count == 1 && text(f) == "a good one")
+        #expect(Words.finished(r, stopped: true).hasPrefix("The scan was stopped before 1 harmful file could be moved."))
     }
     /// The real scanner, with one made-up definition for the harmless EICAR test text.
     @Test(.enabled(if: ClamAV.tool("clamscan") != nil)) func theRealScanner() async throws {
@@ -235,6 +254,8 @@ struct Reference: Decodable {
         _ = place.file("s/settings.json", #"{"watchDownloads":true,"dnsProtocol":"TLS","lastScan":{"time":"2026-12-21T22:00:57.247Z","kind":"quick","result":"clean","scanned":5,"infected":0,"moved":[],"notMoved":[],"allowed":[],"errors":0}}"#)
         var s = Settings.load(folder)
         #expect(s.watchDownloads && s.dnsProtocol == .tls && s.lastScan?.scanned == 5 && s.lastScan?.when != nil && Words.last(s.lastScan).hasSuffix("nothing harmful found"))
+        _ = place.file("s/failed.json", #"{"time":"2026-12-21T22:00:57.247Z","kind":"quick","result":"error"}"#)
+        #expect(try JSONDecoder().decode(ScanResult.self, from: Data(contentsOf: folder.file("failed.json"))).result == .error)
         s.watchDownloads = false
         try s.save(folder)
         #expect(Settings.load(folder) == s)

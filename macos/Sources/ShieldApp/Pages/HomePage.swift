@@ -121,7 +121,7 @@ struct DetailSheet: View {
     var body: some View {
         let result = area.result(model.findings)
         ZStack {
-            Color(hex: 0x040716, opacity: 0.62).contentShape(Rectangle()).onTapGesture { model.detail = nil }.accessibilityHidden(true)
+            Color(hex: 0x040716, opacity: 0.62).ignoresSafeArea().contentShape(Rectangle()).onTapGesture { model.detail = nil }.accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 16) {
                 HStack(spacing: 16) {
                     EmblemView(area.emblem).frame(width: 60)

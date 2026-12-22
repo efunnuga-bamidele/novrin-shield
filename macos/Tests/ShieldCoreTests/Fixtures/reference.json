@@ -1,0 +1,437 @@
+{
+ "parse": [
+  {
+   "text": "System Integrity Protection status: disabled.\n",
+   "want": {
+    "filevault": "unknown",
+    "firewall": "unknown",
+    "stealth": "unknown",
+    "sip": "attention",
+    "gatekeeper": "unknown",
+    "updates": "unknown",
+    "dns": "attention",
+    "screenlock": "unknown"
+   }
+  },
+  {
+   "text": "System Integrity Protection status: enabled.\n",
+   "want": {
+    "filevault": "unknown",
+    "firewall": "unknown",
+    "stealth": "unknown",
+    "sip": "ok",
+    "gatekeeper": "unknown",
+    "updates": "unknown",
+    "dns": "attention",
+    "screenlock": "unknown"
+   }
+  },
+  {
+   "text": "FileVault is Off.\n",
+   "want": {
+    "filevault": "attention",
+    "firewall": "unknown",
+    "stealth": "unknown",
+    "sip": "unknown",
+    "gatekeeper": "unknown",
+    "updates": "unknown",
+    "dns": "attention",
+    "screenlock": "unknown"
+   }
+  },
+  {
+   "text": "FileVault is On.\n",
+   "want": {
+    "filevault": "ok",
+    "firewall": "unknown",
+    "stealth": "unknown",
+    "sip": "unknown",
+    "gatekeeper": "unknown",
+    "updates": "unknown",
+    "dns": "attention",
+    "screenlock": "unknown"
+   }
+  },
+  {
+   "text": "Firewall is enabled. (State = 1)\n",
+   "want": {
+    "filevault": "unknown",
+    "firewall": "ok",
+    "stealth": "unknown",
+    "sip": "unknown",
+    "gatekeeper": "unknown",
+    "updates": "ok",
+    "dns": "attention",
+    "screenlock": "unknown"
+   }
+  },
+  {
+   "text": "Firewall is disabled. (State = 0)\n",
+   "want": {
+    "filevault": "unknown",
+    "firewall": "attention",
+    "stealth": "unknown",
+    "sip": "unknown",
+    "gatekeeper": "unknown",
+    "updates": "ok",
+    "dns": "attention",
+    "screenlock": "unknown"
+   }
+  },
+  {
+   "text": "Firewall stealth mode is on\n",
+   "want": {
+    "filevault": "unknown",
+    "firewall": "unknown",
+    "stealth": "ok",
+    "sip": "unknown",
+    "gatekeeper": "unknown",
+    "updates": "unknown",
+    "dns": "attention",
+    "screenlock": "unknown"
+   }
+  },
+  {
+   "text": "Firewall stealth mode is off\n",
+   "want": {
+    "filevault": "unknown",
+    "firewall": "unknown",
+    "stealth": "attention",
+    "sip": "unknown",
+    "gatekeeper": "unknown",
+    "updates": "unknown",
+    "dns": "attention",
+    "screenlock": "unknown"
+   }
+  },
+  {
+   "text": "2026-12-21 19:10:19.916 sysadminctl[13657:130760] screenLock delay is 300 seconds\n",
+   "want": {
+    "filevault": "unknown",
+    "firewall": "unknown",
+    "stealth": "unknown",
+    "sip": "unknown",
+    "gatekeeper": "unknown",
+    "updates": "unknown",
+    "dns": "attention",
+    "screenlock": "ok"
+   }
+  },
+  {
+   "text": "{\n    AutomaticCheckEnabled = 1;\n    AutomaticDownload = 1;\n    AutomaticallyInstallMacOSUpdates = 1;\n    ConfigDataInstall = 1;\n    CriticalUpdateInstall = 1;\n    LastResultCode = 2;\n    SplatEnabled = 1;\n}\n",
+   "want": {
+    "filevault": "unknown",
+    "firewall": "unknown",
+    "stealth": "unknown",
+    "sip": "unknown",
+    "gatekeeper": "unknown",
+    "updates": "ok",
+    "dns": "attention",
+    "screenlock": "unknown"
+   }
+  },
+  {
+   "text": "assessments disabled\n",
+   "want": {
+    "filevault": "unknown",
+    "firewall": "unknown",
+    "stealth": "unknown",
+    "sip": "unknown",
+    "gatekeeper": "attention",
+    "updates": "unknown",
+    "dns": "attention",
+    "screenlock": "unknown"
+   }
+  },
+  {
+   "text": "assessments enabled\n",
+   "want": {
+    "filevault": "unknown",
+    "firewall": "unknown",
+    "stealth": "unknown",
+    "sip": "unknown",
+    "gatekeeper": "ok",
+    "updates": "unknown",
+    "dns": "attention",
+    "screenlock": "unknown"
+   }
+  },
+  {
+   "text": "",
+   "want": {
+    "filevault": "unknown",
+    "firewall": "unknown",
+    "stealth": "unknown",
+    "sip": "unknown",
+    "gatekeeper": "unknown",
+    "updates": "unknown",
+    "dns": "attention",
+    "screenlock": "unknown"
+   }
+  },
+  {
+   "text": "\n",
+   "want": {
+    "filevault": "unknown",
+    "firewall": "unknown",
+    "stealth": "unknown",
+    "sip": "unknown",
+    "gatekeeper": "unknown",
+    "updates": "unknown",
+    "dns": "attention",
+    "screenlock": "unknown"
+   }
+  },
+  {
+   "text": "zsh: command not found",
+   "want": {
+    "filevault": "unknown",
+    "firewall": "unknown",
+    "stealth": "unknown",
+    "sip": "unknown",
+    "gatekeeper": "unknown",
+    "updates": "unknown",
+    "dns": "unknown",
+    "screenlock": "unknown"
+   }
+  },
+  {
+   "text": "Profiles:\n  com.apple.dnsSettings.managed\n",
+   "want": {
+    "filevault": "unknown",
+    "firewall": "unknown",
+    "stealth": "unknown",
+    "sip": "unknown",
+    "gatekeeper": "unknown",
+    "updates": "unknown",
+    "dns": "ok",
+    "screenlock": "unknown"
+   }
+  },
+  {
+   "text": "Profiles:\n User\n",
+   "want": {
+    "filevault": "unknown",
+    "firewall": "unknown",
+    "stealth": "unknown",
+    "sip": "unknown",
+    "gatekeeper": "unknown",
+    "updates": "unknown",
+    "dns": "attention",
+    "screenlock": "unknown"
+   }
+  },
+  {
+   "text": "x\n\ny",
+   "want": {
+    "filevault": "unknown",
+    "firewall": "unknown",
+    "stealth": "unknown",
+    "sip": "unknown",
+    "gatekeeper": "unknown",
+    "updates": "unknown",
+    "dns": "attention",
+    "screenlock": "unknown"
+   }
+  },
+  {
+   "text": "screenLock is off",
+   "want": {
+    "filevault": "unknown",
+    "firewall": "unknown",
+    "stealth": "unknown",
+    "sip": "unknown",
+    "gatekeeper": "unknown",
+    "updates": "unknown",
+    "dns": "unknown",
+    "screenlock": "attention"
+   }
+  },
+  {
+   "text": "screenLock delay is immediate",
+   "want": {
+    "filevault": "unknown",
+    "firewall": "unknown",
+    "stealth": "unknown",
+    "sip": "unknown",
+    "gatekeeper": "unknown",
+    "updates": "unknown",
+    "dns": "unknown",
+    "screenlock": "ok"
+   }
+  },
+  {
+   "text": "screenLock delay is 301 seconds",
+   "want": {
+    "filevault": "unknown",
+    "firewall": "unknown",
+    "stealth": "unknown",
+    "sip": "unknown",
+    "gatekeeper": "unknown",
+    "updates": "unknown",
+    "dns": "unknown",
+    "screenlock": "attention"
+   }
+  },
+  {
+   "text": "{ CriticalUpdateInstall = 0; }",
+   "want": {
+    "filevault": "unknown",
+    "firewall": "unknown",
+    "stealth": "unknown",
+    "sip": "unknown",
+    "gatekeeper": "unknown",
+    "updates": "attention",
+    "dns": "unknown",
+    "screenlock": "unknown"
+   }
+  },
+  {
+   "text": "{ XCriticalUpdateInstall = 0; }",
+   "want": {
+    "filevault": "unknown",
+    "firewall": "unknown",
+    "stealth": "unknown",
+    "sip": "unknown",
+    "gatekeeper": "unknown",
+    "updates": "ok",
+    "dns": "unknown",
+    "screenlock": "unknown"
+   }
+  },
+  {
+   "text": "{ ConfigDataInstall = 0; }",
+   "want": {
+    "filevault": "unknown",
+    "firewall": "unknown",
+    "stealth": "unknown",
+    "sip": "unknown",
+    "gatekeeper": "unknown",
+    "updates": "attention",
+    "dns": "unknown",
+    "screenlock": "unknown"
+   }
+  },
+  {
+   "text": "STEALTH MODE IS ON",
+   "want": {
+    "filevault": "unknown",
+    "firewall": "unknown",
+    "stealth": "ok",
+    "sip": "unknown",
+    "gatekeeper": "unknown",
+    "updates": "unknown",
+    "dns": "unknown",
+    "screenlock": "unknown"
+   }
+  },
+  {
+   "text": "status: unknown (Custom Configuration).",
+   "want": {
+    "filevault": "unknown",
+    "firewall": "unknown",
+    "stealth": "unknown",
+    "sip": "attention",
+    "gatekeeper": "unknown",
+    "updates": "unknown",
+    "dns": "unknown",
+    "screenlock": "unknown"
+   }
+  },
+  {
+   "text": "(State = 2)",
+   "want": {
+    "filevault": "unknown",
+    "firewall": "ok",
+    "stealth": "unknown",
+    "sip": "unknown",
+    "gatekeeper": "unknown",
+    "updates": "ok",
+    "dns": "unknown",
+    "screenlock": "unknown"
+   }
+  },
+  {
+   "text": "(State = 3)",
+   "want": {
+    "filevault": "unknown",
+    "firewall": "unknown",
+    "stealth": "unknown",
+    "sip": "unknown",
+    "gatekeeper": "unknown",
+    "updates": "ok",
+    "dns": "unknown",
+    "screenlock": "unknown"
+   }
+  }
+ ],
+ "clam": [
+  {
+   "text": "/u/a.exe: Win.Test FOUND\n/u/b: Access denied ERROR\nScanned files: 3\n",
+   "threats": [
+    {
+     "path": "/u/a.exe",
+     "threat": "Win.Test"
+    }
+   ],
+   "errors": 1,
+   "scanned": 3
+  },
+  {
+   "text": "/u/a: b: c: T FOUND",
+   "threats": [
+    {
+     "path": "/u/a: b: c",
+     "threat": "T"
+    }
+   ],
+   "errors": 0,
+   "scanned": null
+  },
+  {
+   "text": "/u/a: two words FOUND",
+   "threats": [],
+   "errors": 0,
+   "scanned": null
+  },
+  {
+   "text": "x FOUND",
+   "threats": [],
+   "errors": 0,
+   "scanned": null
+  },
+  {
+   "text": "Scanned files: 12\n",
+   "threats": [],
+   "errors": 0,
+   "scanned": 12
+  },
+  {
+   "text": "LibClamAV Error: no database",
+   "threats": [],
+   "errors": 0,
+   "scanned": null
+  },
+  {
+   "text": ": T FOUND",
+   "threats": [
+    {
+     "path": "",
+     "threat": "T"
+    }
+   ],
+   "errors": 0,
+   "scanned": null
+  },
+  {
+   "text": "/a:  FOUND",
+   "threats": [],
+   "errors": 0,
+   "scanned": null
+  }
+ ],
+ "agent": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n  <key>Label</key><string>org.novrin.shield.mac.weekly-scan</string>\n  <key>ProgramArguments</key>\n  <array>\n    <string>/Applications/A&amp;B &lt;x&gt;.app/Contents/MacOS/Novrin Shield</string>\n    <string>--scheduled-scan</string>\n  </array>\n  <key>StartCalendarInterval</key>\n  <dict><key>Weekday</key><integer>1</integer><key>Hour</key><integer>12</integer><key>Minute</key><integer>0</integer></dict>\n  <key>ProcessType</key><string>Background</string>\n  <key>LowPriorityIO</key><true/>\n  <key>Nice</key><integer>19</integer>\n</dict>\n</plist>\n",
+ "https": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n  <key>PayloadContent</key>\n  <array>\n    <dict>\n      <key>DNSSettings</key>\n      <dict>\n        <key>DNSProtocol</key><string>HTTPS</string>\n        <key>ServerAddresses</key>\n        <array>\n          <string>9.9.9.9</string>\n          <string>149.112.112.112</string>\n          <string>2620:fe::fe</string>\n          <string>2620:fe::9</string>\n        </array>\n        <key>ServerURL</key><string>https://dns.quad9.net/dns-query</string>\n      </dict>\n      <key>PayloadDisplayName</key><string>Quad9 encrypted DNS</string>\n      <key>PayloadIdentifier</key><string>org.novrin.shield.dns.settings</string>\n      <key>PayloadType</key><string>com.apple.dnsSettings.managed</string>\n      <key>PayloadUUID</key><string>A1B2C3D4-E5F6-4A7B-8C9D-0E1F2A3B4C5D</string>\n      <key>PayloadVersion</key><integer>1</integer>\n    </dict>\n  </array>\n  <key>PayloadDescription</key><string>Sends your Mac's DNS lookups to Quad9 (dns.quad9.net), encrypted. Made by Novrin Shield.</string>\n  <key>PayloadDisplayName</key><string>Novrin Shield: encrypted DNS</string>\n  <key>PayloadIdentifier</key><string>org.novrin.shield.dns</string>\n  <key>PayloadRemovalDisallowed</key><false/>\n  <key>PayloadType</key><string>Configuration</string>\n  <key>PayloadUUID</key><string>6E1B2F3A-0C4D-4E5F-8A9B-1C2D3E4F5A6B</string>\n  <key>PayloadVersion</key><integer>1</integer>\n</dict>\n</plist>\n",
+ "tls": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n  <key>PayloadContent</key>\n  <array>\n    <dict>\n      <key>DNSSettings</key>\n      <dict>\n        <key>DNSProtocol</key><string>TLS</string>\n        <key>ServerAddresses</key>\n        <array>\n          <string>9.9.9.9</string>\n          <string>149.112.112.112</string>\n          <string>2620:fe::fe</string>\n          <string>2620:fe::9</string>\n        </array>\n        <key>ServerName</key><string>dns.quad9.net</string>\n      </dict>\n      <key>PayloadDisplayName</key><string>Quad9 encrypted DNS</string>\n      <key>PayloadIdentifier</key><string>org.novrin.shield.dns.settings</string>\n      <key>PayloadType</key><string>com.apple.dnsSettings.managed</string>\n      <key>PayloadUUID</key><string>A1B2C3D4-E5F6-4A7B-8C9D-0E1F2A3B4C5D</string>\n      <key>PayloadVersion</key><integer>1</integer>\n    </dict>\n  </array>\n  <key>PayloadDescription</key><string>Sends your Mac's DNS lookups to Quad9 (dns.quad9.net), encrypted. Made by Novrin Shield.</string>\n  <key>PayloadDisplayName</key><string>Novrin Shield: encrypted DNS</string>\n  <key>PayloadIdentifier</key><string>org.novrin.shield.dns</string>\n  <key>PayloadRemovalDisallowed</key><false/>\n  <key>PayloadType</key><string>Configuration</string>\n  <key>PayloadUUID</key><string>6E1B2F3A-0C4D-4E5F-8A9B-1C2D3E4F5A6B</string>\n  <key>PayloadVersion</key><integer>1</integer>\n</dict>\n</plist>\n",
+ "config": "# Written by Novrin Shield for Mac\nDatabaseDirectory /d/clamav\nDatabaseMirror database.clamav.net\nNotifyClamd no\n"
+}

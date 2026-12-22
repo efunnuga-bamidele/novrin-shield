@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.0
+
+- **Mac**: rebuilt in native Swift, with the same look, scans, quarantine and settings. It needs macOS 14 or later.
+  - Scans run one at a time, Stop works at once, and a scan you stop no longer replaces the last result.
+  - Deleting a file from quarantine asks first.
+  - Only a check-up you ask for moves through the areas; the half-hourly one is silent. Coming back from System Settings checks again.
+  - A new download is scanned once, and files that arrive together are scanned together.
+  - Quitting no longer breaks off an installation of ClamAV.
+
 ## 1.3.0
 
 - **Mac**: a menu-bar app (Electron, Apple Silicon and Intel) with the security score, ClamAV scans with quarantine, firewall and stealth switches, and encrypted DNS through a Quad9 profile. Built as a `.dmg` by the release workflow and tested in CI. There is no USB protection on Mac.

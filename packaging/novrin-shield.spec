@@ -149,6 +149,9 @@ done
 %{plasmoiddir}/contents/images/emblem-usb.svg
 
 %changelog
+* Tue Dec 22 2026 Bamidele Efunnuga <bamideleefunnuga9@gmail.com> - 1.4.0-1
+- No Linux change; the Mac app is rebuilt in native Swift
+
 * Mon Dec 21 2026 Bamidele Efunnuga <bamideleefunnuga9@gmail.com> - 1.3.0-1
 - Novrin Shield for Mac (Apple Silicon and Intel)
 

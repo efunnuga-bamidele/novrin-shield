@@ -59,7 +59,7 @@ cd android && ./gradlew testDebugUnitTest lintDebug assembleDebug
 
 ## Mac
 
-Novrin Shield for Mac (Apple Silicon and Intel). Install it from the Novrin Store, or download the
+Novrin Shield for Mac (Apple Silicon and Intel, macOS 14 or later). Install it from the Novrin Store, or download the
 `.dmg` from the [latest release](https://github.com/efunnuga-bamidele/novrin-shield/releases/latest):
 `novrin-shield-X.Y.Z-universal.dmg`, which runs on Apple Silicon and Intel Macs.
 
@@ -80,10 +80,11 @@ and the screen lock.
 
 There is no USB protection on Mac: macOS has no USBGuard equivalent.
 
-The Electron project is in `macos/`:
+The app is written in Swift, in `macos/`. It builds on
+[novrin-kit](https://github.com/efunnuga-bamidele/novrin-kit), cloned next to this repository:
 
 ```
-cd macos && npm ci && npm test && npm run dist:mac
+cd macos && scripts/test.sh && scripts/build-app.sh --dmg
 ```
 
 ## Android release signing

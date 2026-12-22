@@ -79,6 +79,7 @@ import SwiftUI
         model.stopEverything()
         Task {
             while model.isWorking { try? await Task.sleep(for: .milliseconds(50)) }
+            await model.told(within: 2)
             sender.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater

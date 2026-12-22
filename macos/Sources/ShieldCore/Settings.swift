@@ -21,6 +21,10 @@ public struct Settings: Equatable, Sendable, Codable {
 /// What the app says about a scan.
 public enum Words {
     public static func finished(_ r: ScanResult, stopped: Bool) -> String {
+        guard r.unclear > 0 else { return found(r, stopped) }
+        return (r.infected > 0 ? found(r, stopped) + " " : "") + "The scanner reported something harmful that could not be found again under its name. Scan again and look under Details."
+    }
+    private static func found(_ r: ScanResult, _ stopped: Bool) -> String {
         let n = r.moved.count, left = r.infected - n
         if n > 0 { return "Found \(r.infected) harmful file\(r.infected == 1 ? "" : "s") and moved \(left > 0 ? "\(n)" : n == 1 ? "it" : "them") to quarantine." + (left > 0 ? " \(left) could not be moved." : "") }
         if r.infected > 0, stopped { return "The scan was stopped before \(r.infected) harmful file\(r.infected == 1 ? "" : "s") could be moved. Scan again to move \(r.infected == 1 ? "it" : "them")." }
@@ -36,6 +40,7 @@ public enum Words {
         guard let r else { return "No scan yet." }
         let came = switch r.result {
         case .clean: "nothing harmful found"
+        case .infected where r.infected == 0: "something harmful was reported, but not found again"
         case .infected: "\(r.infected) harmful file\(r.infected == 1 ? "" : "s") found"
         case .incomplete: "some files could not be read"
         case .error: "the scan could not finish"

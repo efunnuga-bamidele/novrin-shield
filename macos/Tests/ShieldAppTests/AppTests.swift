@@ -9,7 +9,7 @@ import Testing
     let home: URL
     private(set) var ran: [Line] = [], notices: [String] = [], opened: [URL] = [], asked: [String] = [], allowed = 0, readings = 0
     var findings: Findings = Dictionary(uniqueKeysWithValues: Check.ID.allCases.map { ($0, .ok) })
-    var answers: [String: Answer] = [:], noticeTakes = 0.0, confirms = true, tools: Set<String> = ["clamscan", "freshclam", "brew"], step = 0.0
+    var answers: [String: Answer] = [:], noticeTakes = 0.0, questionTakes = 0.0, slowFrom = Int.max, confirms = true, tools: Set<String> = ["clamscan", "freshclam", "brew"], step = 0.0
     /// A program in here runs until it is stopped, or taken out again
     var slow: Set<String> = []
     private(set) var most = 0, ended = 0
@@ -30,7 +30,7 @@ import Testing
         let tools = tools
         return ShieldModel(folder: AppFolder(url: home.appending(path: "Support")), mac: MacParts(
             findings: { await self.read() }, run: { await self.run($0, $1) }, tool: { tools.contains($0) ? "/t/\($0)" : nil }, home: home.path, program: "/A/Novrin Shield",
-            open: { self.opened.append($0) }, allowNotices: { self.allowed += 1 }, notify: { if self.noticeTakes > 0 { try? await Task.sleep(for: .seconds(self.noticeTakes)) }; self.notices.append($0) }, setOpenAtLogin: { _ in }, opensAtLogin: { false },
+            open: { self.opened.append($0) }, allowNotices: { if self.questionTakes > 0 { try? await Task.sleep(for: .seconds(self.questionTakes)) }; self.allowed += 1 }, notify: { if self.noticeTakes > 0 { try? await Task.sleep(for: .seconds(self.noticeTakes)) }; self.notices.append($0) }, setOpenAtLogin: { _ in }, opensAtLogin: { false },
             confirm: { m, _, _, _ in self.asked.append(m); return self.confirms }, step: { self.step }), version: "1")
     }
     private func read() async -> Findings { readings += 1; let f = findings; try? await Task.sleep(for: .milliseconds(20)); return f }
@@ -38,7 +38,7 @@ import Testing
         let name = name(line)
         ran.append(line); now += 1; most = max(most, now)
         defer { now -= 1; ended += 1 }
-        while slow.contains(name) { if stopper.isStopped { return Answer(code: 143, out: "") }; try? await Task.sleep(for: .milliseconds(10)) }
+        while slow.contains(name) || ran.count >= slowFrom { if stopper.isStopped { return Answer(code: 143, out: "") }; try? await Task.sleep(for: .milliseconds(10)) }
         return answers[name] ?? Answer(code: 0, out: name == "clamscan" ? "Scanned files: 1\n" : "")
     }
 }
@@ -171,6 +171,28 @@ import Testing
         m.stopEverything(); await scan
         #expect(mac.ran.count == 1 && mac.has("Downloads/bad.bin") && m.settings.lastScan?.notMoved.map(\.path) == [bad] && !m.isWorking)
         #expect(m.note?.text.hasPrefix("The scan was stopped before 1 harmful file could be moved.") == true)
+    }
+    @Test func aDownloadFoundWhileLeavingIsKeptOnRecord() async throws {
+        let mac = FakeMac(), m = mac.model()
+        await m.setWatching(true)
+        try await Task.sleep(for: .milliseconds(700))
+        let bad = mac.put("Downloads/new.bin")
+        mac.answers["clamscan"] = Answer(code: 1, out: "\(bad): Evil FOUND\nScanned files: 1\n")
+        mac.slowFrom = 2 // the second look
+        await wait { mac.ran.count == 2 }; await wait { mac.ran.count == 2 }
+        m.stopEverything()
+        await wait { !m.isWorking }; await m.told(within: 5)
+        #expect(mac.has("Downloads/new.bin") && m.settings.lastScan?.notMoved.map(\.path) == [bad] && mac.notices.count == 1)
+    }
+    @Test func quittingDoesNotWaitForTheNoticeQuestion() async {
+        let mac = FakeMac(), m = mac.model()
+        mac.questionTakes = 3
+        async let weekly: () = m.setWeekly(true)
+        await wait { m.isWeekly && mac.ended == 2 }
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(!m.isWorking && mac.allowed == 0)
+        await weekly
+        #expect(mac.allowed == 1)
     }
     @Test func anUpdateSomeoneStoppedIsBegunAgain() async throws {
         let mac = FakeMac(), m = mac.model()

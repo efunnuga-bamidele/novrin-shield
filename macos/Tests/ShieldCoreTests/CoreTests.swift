@@ -159,9 +159,11 @@ struct Reference: Decodable {
         try FileManager.default.createSymbolicLink(atPath: place.url.path + "/in/link", withDestinationPath: outside)
         let said = [inside, outside, near, place.url.path + "/in/link"].map { "\($0): Evil FOUND\n" }.joined() + "Scanned files: 4\n"
         let r = await scan(place, [place.url.path + "/in"], Answer(code: 1, out: said))
-        #expect(r.result == .infected && r.infected == 4 && r.moved.map(\.path) == [inside] && r.moved[0].id != nil && r.notMoved.count == 3)
+        #expect(r.result == .infected && r.infected == 1 && r.moved.map(\.path) == [inside] && r.moved[0].id != nil && r.notMoved.isEmpty && r.unclear == 3)
         #expect(text(outside) == "x" && text(near) == "x" && Disk.info(inside) == nil)
-        #expect(Words.finished(r, stopped: false) == "Found 4 harmful files and moved 1 to quarantine. 3 could not be moved.")
+        #expect(Words.finished(r, stopped: false) == "Found 1 harmful file and moved it to quarantine. The scanner reported something harmful that could not be found again under its name. Scan again and look under Details.")
+        var some = ScanResult(kind: .quick, result: .infected); some.infected = 4; some.moved = r.moved
+        #expect(Words.finished(some, stopped: false) == "Found 4 harmful files and moved 1 to quarantine. 3 could not be moved.")
     }
     @Test func outcomes() async {
         let place = Place(); _ = place.file("in/a")
@@ -196,7 +198,7 @@ struct Reference: Decodable {
         _ = place.file("db/t.hdb", "\(md5):\(marker.utf8.count):Novrin.Test\n")
         let innocent = place.file("home/Documents/tax.pdf", "my taxes"), harmful = place.file("home/a\n" + innocent, marker), plain = place.file("home/plain.bin", marker)
         let r = await Scan(kind: .full, targets: [place.url.path + "/home"], clamscan: ClamAV.tool("clamscan")!, database: place.url.appending(path: "db"), quarantine: Quarantine(folder: place.folder("q")), allowed: AllowList(folder: place.folder("s"))).run { await Command.run($0) }.result
-        #expect(text(innocent) == "my taxes" && text(harmful) == marker && r.moved.map(\.path) == [plain] && r.notMoved.count == 1 && r.result == .infected)
+        #expect(text(innocent) == "my taxes" && text(harmful) == marker && r.moved.map(\.path) == [plain] && r.notMoved.isEmpty && r.unclear == 1 && r.result == .infected)
     }
     @Test func aFileReplacedMeanwhileStays() async {
         let place = Place(), f = place.file("in/a.bin", "bad"), said = "\(f): Evil FOUND\nScanned files: 1\n"

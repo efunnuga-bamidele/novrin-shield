@@ -190,12 +190,13 @@ struct Note: Equatable, Identifiable { let id = UUID(); let text: String, isProb
         let scan = Scan(kind: kind, targets: targets, clamscan: clamscan, database: database.url, quarantine: quarantine, allowed: allowed)
         let (result, log) = await Task.detached { [self] in await scan.run { await self.run($0, stopper) } }.value
         let isStopped = stopper.isStopped || isLeaving, words = Words.finished(result, stopped: isStopped)
-        // One that was stopped says nothing new, unless it had found something already.
-        if kind != .watch, !isStopped || result.infected > 0 { settings.lastScan = result; save() }
+        // One that was stopped says nothing new, unless it had found something that is still there.
+        let isFound = result.result == .infected
+        if isStopped ? isFound : kind != .watch { settings.lastScan = result; save() }
         quarantined = quarantine.list()
-        if !isQuiet { self.log = log; say(words, isProblem: result.infected > 0) }
-        else if result.infected > 0 { say(words, isProblem: true) }
-        if result.infected > 0, isQuiet || !hasWindow {
+        if !isQuiet { self.log = log; say(words, isProblem: isFound) }
+        else if isFound { self.log = log; say(words, isProblem: true) }
+        if isFound, isQuiet || !hasWindow {
             // Not waited for: macOS may first ask a person whether it may show it.
             telling = Task { [mac] in await mac.notify(words) }
         }
@@ -307,13 +308,12 @@ struct Note: Equatable, Identifiable { let id = UUID(); let text: String, isProb
     func setWeekly(_ on: Bool) async {
         let uid = getuid()
         jobs += 1 // never left half done
-        defer { jobs -= 1 }
         _ = await mac.run(MacOS.unload(uid: uid), Stopper())
         if on {
             do {
                 try FileManager.default.createDirectory(at: agent.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try Data(MacOS.weeklyScan(program: mac.program).utf8).write(to: agent, options: .atomic)
-            } catch { look(); return say(error) }
+            } catch { jobs -= 1; look(); return say(error) }
             let answer = await mac.run(MacOS.load(agent, uid: uid), Stopper())
             if answer.code == 0 { say("A quick scan will run every Monday at noon.") }
             else {
@@ -323,8 +323,9 @@ struct Note: Equatable, Identifiable { let id = UUID(); let text: String, isProb
         } else {
             do { try FileManager.default.removeItem(at: agent); say("The weekly scan is off.") } catch CocoaError.fileNoSuchFile {} catch { say(error) }
         }
+        jobs -= 1
         look()
-        await prepareNotices()
+        await prepareNotices() // a question that may stay open: quitting does not wait for it
     }
     func setFirewall(_ part: MacOS.FirewallSwitch, _ on: Bool) async {
         guard busy == nil else { return }
